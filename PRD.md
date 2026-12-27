@@ -8,7 +8,7 @@
 | **Source of truth** | **Lecturo Mobile** (`lecturo-android`) — features, vocabulary and behaviour are defined there first; `lecturo-web` and `lecturo-desktop` follow and specialize |
 | **Scope** | One product, three clients: Mobile (Android), Web (Angular + Go server), Desktop (.NET/Avalonia) |
 | **Owner** | Lecturo maintainers |
-| **License** | MIT |
+| **License** | AGPL-3.0-only |
 
 > This is the unified PRD. It is written **from the mobile product plan**
 > (`lecturo-android/docs/product-plan.md`), which is the reference client. The

@@ -60,4 +60,8 @@ Each stack has its own README with build, test and environment details.
 
 ## License
 
-MIT.
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
+
+Copyright (c) 2026 Adi Primanda Ginting. Third-party components (fonts,
+libraries, and vendored assets) remain under their own licenses, as noted
+alongside them.

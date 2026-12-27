@@ -85,3 +85,7 @@ Three breakpoints, one component system:
 | Library | single list | two-pane list/detail | card grid + FAB |
 | Chat | full-screen sheet | right overlay | docked 400px panel |
 | Reading | full width | 680px measure | 700px measure |
+
+## License
+
+[GNU Affero General Public License v3.0](../LICENSE) (AGPL-3.0-only).

@@ -13,8 +13,8 @@ info:
     - Provider API keys are held server-side; the browser never sees one.
     - Calibre (OPDS) and Zotero are proxied server-side.
   license:
-    name: MIT
-    identifier: MIT
+    name: GNU Affero General Public License v3.0
+    identifier: AGPL-3.0-only
 servers:
   - url: /api/v1
     description: Same-origin API
