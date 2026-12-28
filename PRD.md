@@ -6,7 +6,7 @@
 | **Date** | 2026-09-22 |
 | **Status** | Draft for review |
 | **Source of truth** | **Lecturo Mobile** (`lecturo-android`) — features, vocabulary and behaviour are defined there first; `lecturo-web` and `lecturo-desktop` follow and specialize |
-| **Scope** | One product, three clients: Mobile (Android), Web (Angular + Go server), Desktop (.NET/Avalonia) |
+| **Scope** | One product, three clients: Mobile (Android), Web (React Router fullstack TypeScript), Desktop (Rust/GPUI) |
 | **Owner** | Lecturo maintainers |
 | **License** | AGPL-3.0-only |
 
@@ -33,7 +33,7 @@ context budget.
 The same product ships on three surfaces:
 
 - **Mobile** — a local, single-user Android app; the reference implementation.
-- **Web** — a responsive browser client backed by a Go server, with multi-user
+- **Web** — a responsive browser client backed by a Node server, with multi-user
   accounts and a server-side library.
 - **Desktop** — a native Linux-first application; a single-user, local port of
   the mobile model.
@@ -376,16 +376,16 @@ difference · **Gap** = not yet at parity.
 
 | Capability | Mobile (reference) | Web | Desktop |
 |---|---|---|---|
-| Reader engine | `androidx.pdf` + Readium Kotlin (native) | pdf.js + Readium web (in-browser) | Native EPUB/PDF render modes; WebKitGTK fallback |
+| Reader engine | `androidx.pdf` + Readium Kotlin (native) | pdf.js + Readium web (in-browser) | PDFium (all PDFs) + extracted EPUB chapters |
 | Library ownership | Local, app-owned copy | Server-side (Postgres + S3 BlobStore) | Local, app-owned copy |
 | Accounts | None (single user) | Multi-user, private, no sharing | None (single user) |
 | Auth | n/a | Email+password (Argon2id), httpOnly session | n/a |
 | Drafts model | Conversation with null `sentAt` | Same | Same |
 | Screenshots | `PixelCopy` crop of the rendered surface | Crop in browser | Drag-to-crop the rendered surface |
-| Selection UI | Platform menu + drawn PDF handles | Native selection | Floating pill · native selection (PDF handles N/A) |
+| Selection UI | Platform menu + drawn PDF handles | Native selection | Drag-select on PDFium word boxes · chapter capture for EPUB |
 | Chat surface | Non-modal bottom sheet | Sheet (compact) / overlay (medium) / docked 400px (expanded) | Docked Panel, never modal |
 | Providers | OpenAI/Kimi/OpenRouter/DeepSeek, Anthropic, Lecturo relay | Same, proxied server-side | Same, incl. Lecturo Cloud by device id |
-| Key storage | AndroidKeyStore | AES-256-GCM server-side, never returned | OS keychain (libsecret) |
+| Key storage | AndroidKeyStore | AES-256-GCM server-side, never returned | OS secret service (Secret Service/D-Bus) |
 | Skills outcome | Insight list per document | Skills surface planned | Skill run → Conversation (divergence) |
 | Providers keys | On device | Never in the browser | On device |
 
@@ -407,27 +407,28 @@ difference · **Gap** = not yet at parity.
 
 ### 9.4 Desktop — specialized
 
-- .NET 10 + Avalonia 12 (MVVM, CommunityToolkit.Mvvm), cross-platform: Linux is
-  the primary target and Windows is a `dotnet publish -r win-x64` (secret store,
-  paths and WebView differ per platform); `Domain` has no dependencies and its
-  own tests. UI text is **Plus Jakarta Sans**, the reading surface **Source Serif 4**.
+- Rust + GPUI 0.3.0 (pinned, Linux-first), sharing pure rules through the
+  workspace `lecturo-domain` crate. Every PDF renders through PDFium (no
+  WebKitGTK fallback); EPUB is read as extracted chapters. UI text is **Plus
+  Jakarta Sans**, the reading surface **Source Serif 4**.
 - Exact-portable pieces: the `(text, locator)` seam, the Draft/Conversation
   model, the provider interface, the compaction rules, the library/sources/
   remote-library behaviour.
-- Native specializations: three render modes (`Epub`, `PdfText`, `PdfImages`,
-  and `Pdf` via WebKitGTK as a last resort); a **Panel** docked beside the page
-  rather than a sheet over it; a JSON settings file in `~/.config/lecturo`;
-  Microsoft.Data.Sqlite with hand-written migrations; a floating pill
-  (Copy · Select all · Ask AI) over native text selection.
-- **PDF drawn selection handles are N/A** — native text selection replaces them.
+- Native specializations: a **Panel** docked beside the page rather than a
+  sheet over it; SQLite with hand-written migrations (schema v2, UUIDv7 ids);
+  PDFium drag-selection/crop and EPUB chapter capture; provider keys in the OS
+  secret service (session-only fallback with warning); `LECTURO_DATA_DIR` data
+  under `~/.local/share/lecturo-gpui`; GPUI text input is a custom
+  append/backspace/Enter/Ctrl+V field (no IME/selection yet); Markdown subset
+  and simplified TeX-to-Unicode instead of KaTeX.
 - **Skills produce conversations, not insights** — recorded divergence from
   mobile, to be reconciled.
 - The desktop implements only the **Expanded** web breakpoint.
 
 ### 9.5 Web — specialized
 
-- Angular (standalone components + signals, Angular Material 3, SPA) + a Go API
-  (REST/JSON + OpenAPI, SSE streaming, Postgres + S3-compatible BlobStore).
+- React Router 8 framework mode (React 19, hybrid SSR) + a Node/TypeScript
+  server (REST/JSON + OpenAPI, SSE streaming, Postgres + S3-compatible BlobStore).
 - **Standalone web client with a server-side library**, not a sync companion to
   the apps. Multi-user accounts, each private, no sharing in v1.
 - The browser **never holds a provider key**: all model calls are proxied
@@ -438,8 +439,8 @@ difference · **Gap** = not yet at parity.
   rail, chat docked 400px). Reading measure centres at 680–700px on wide screens.
 - Installable **PWA**, app-shell caching, writes online-only.
 - i18n: English now, wired for Indonesian later.
-- Deployment: a single Go binary (`go:embed` the Angular build) + Postgres +
-  a volume.
+- Deployment: a single Node 24 runtime (Docker image, SSR + API in-process) +
+  Postgres + S3-compatible BlobStore.
 - Calibre/Zotero are proxied server-side; provider keys are per-provider and
   write-only over the API.
 
@@ -488,13 +489,12 @@ since adopted ports and an application layer (ADR 0003).
   `Service`; `infrastructure/chat` implements it; `application` and `domain`
   import no infrastructure. *Gap:* only `chat` has migrated — documents,
   provider, prompts, servers, remote and images still go handler → store.
-- **Desktop** — `Domain` references nothing; `Application` holds the use cases
-  and ports (`IConversationRepository`, `IChatClient`, `IDocumentRepository`,
-  `ISettingsStore`, …); `Infrastructure` implements them; `App.axaml.cs` is the
-  only place that names an adapter, and an architecture test fails if a ViewModel
-  or the application layer reaches into infrastructure. *Remaining:*
-  `ReaderService`, `CoverService` and `MathsHtml` are rendering helpers still in
-  the app project.
+- **Desktop** — Rust+GPUI: `lecturo-domain` holds pure fixture-pinned rules;
+  `src/application` holds use cases over ports (`src/ports.rs`); adapters
+  (`storage.rs` SQLite, `secrets.rs`, `llm/`, `remote/`, `reader/`, `fetch.rs`,
+  `covers.rs`) implement them; `ui::init_services` is the composition root and
+  UI modules call application services. Shared `spec/` fixtures pin budgets,
+  titles, providers, vision, skills, roles, import sniffing, and UUIDv7.
 
 **Convergence requirements.**
 
@@ -542,22 +542,22 @@ preserves §9.6, and has no secret in the repo.
 
 | Area | Mobile | Web | Desktop |
 |---|---|---|---|
-| Reading | Built | In progress (pdf.js + Readium web) | Built (native modes) |
-| Sources / remote libraries | Built | Built server-side; HTML download-page following still to come | Built |
+| Reading | Built | Built (pdf.js + Readium web) | Built (PDFium + extracted EPUB chapters) |
+| Sources / remote libraries | Built | Built server-side (HTML download-page following built) | Built |
 | Drafts / Chat / Providers | Built | Built (SSE streaming) | Built |
 | Compaction + budget | Built | Built | Built |
 | Settings / key storage | Built | Built (server AES) | Built (keychain) |
-| Covers | Built (Local; remote initials) | Planned | Built |
-| Skills | Installed/run; book context partial | Planned | Built (runs → conversations) |
+| Covers | Built (Local; remote initials) | Planned | Built (PDF/EPUB cached covers) |
+| Skills | Installed/run; book context partial | Built skills API/UI | Built (runs → conversations) |
 | Lecturo Cloud / relay | Built (`lecturo-relay/`) | Relay URL wired | Built (device-id cloud) |
 | Accounts | n/a | Built | n/a |
-| Architecture (DDD, §9.7) | Domain pure + ports; no application layer; 1 Room leak | Domain pure; ports + application for `chat` only | Domain / Application / Infrastructure over ports; VMs take services; architecture test (ADR 0003) |
+| Architecture (DDD, §9.7) | Domain pure + ports; no application layer; 1 Room leak | Domain + server application/ports/adapters (TypeScript fullstack) | Rust: shared domain crate + application ports/adapters + GPUI UI |
 
 Known gaps to close (see each client's `docs/status.md` or `docs/architecture.md`
-for the authoritative list): desktop Esc back-stack and model-timeout retry;
-desktop "open with" / shared-link intake; web HTML download-page following and
-live Zotero verification; mobile book-context layers and retrieval; and the
-layering gaps in §9.7.
+for the authoritative list): desktop multi-select delete and OS file
+associations/share-sheet intake, full Markdown/KaTeX rendering, in-EPUB
+selection, and live Calibre/Zotero verification; mobile book-context layers and
+retrieval; and the layering gaps in §9.7.
 
 ## 13. Open questions
 
@@ -579,7 +579,7 @@ layering gaps in §9.7.
 | `lecturo-android/docs/architecture.md` | Mobile design decisions and lessons |
 | `lecturo-android/docs/interactions.md` | Every interaction, as conditions and narrations |
 | `lecturo-desktop/docs/plan.md`, `docs/status.md`, `docs/interactions.md` | Desktop plan, coverage matrix, desktop-adapted interactions |
-| `lecturo-web/README.md`, `api/openapi.yaml`, `server/README.md` | Web/client decisions and the API contract |
+| `lecturo-web/README.md`, `lecturo-web/api/openapi.yaml`, `lecturo-web/web/src/server/README.md` | Web/client decisions and the API contract |
 | `*/CONTEXT.md` | Canonical vocabulary, per client (shared + platform-specific) |
 | `*/docs/adr/` | Decisions that are hard to reverse |
 
