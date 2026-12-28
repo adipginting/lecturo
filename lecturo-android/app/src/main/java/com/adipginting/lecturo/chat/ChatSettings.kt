@@ -31,7 +31,7 @@ data class ProviderSettings(
 class ChatSettings(private val context: Context) {
 
     val selectedProvider: Flow<String> =
-        context.chatStore.data.map { it[KEY_SELECTED] ?: "openai" }
+        context.chatStore.data.map { it[KEY_SELECTED] ?: DEFAULT_PROVIDER }
 
     /** Token count past which the context counter turns red as a compact nudge. */
     val compactionThreshold: Flow<Int> =
@@ -122,6 +122,9 @@ class ChatSettings(private val context: Context) {
     companion object {
         const val DEFAULT_COMPACTION_THRESHOLD = 8_000
 
+        /** The provider a fresh install starts with. */
+        const val DEFAULT_PROVIDER = "deepseek"
+
         /** The relay's provider id; its key is the install's device id. */
         const val LECTURO = "lecturo"
 
@@ -157,7 +160,7 @@ class ChatSettings(private val context: Context) {
 
         fun defaultBaseUrl(providerId: String): String = when (providerId) {
             "openai" -> "https://api.openai.com/v1"
-            "kimi" -> "https://api.moonshot.cn/v1"
+            "kimi" -> "https://api.moonshot.ai/v1"
             "openrouter" -> "https://openrouter.ai/api/v1"
             "deepseek" -> "https://api.deepseek.com"
             "anthropic" -> "https://api.anthropic.com"

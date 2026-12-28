@@ -82,7 +82,7 @@ class ReaderViewModel(
     /** All selectable providers and the current global selection. */
     var providerOptions by mutableStateOf<List<ProviderOption>>(emptyList())
         private set
-    var selectedProviderId by mutableStateOf("openai")
+    var selectedProviderId by mutableStateOf(ChatSettings.DEFAULT_PROVIDER)
         private set
 
     /**

@@ -49,9 +49,16 @@ class ConversationTitleTest {
     }
 
     @Test
-    fun `a name is never cut through an emoji`() {
+    fun `an emoji that fits is kept whole, never cut through`() {
         val name = "a".repeat(59) + "\uD83C\uDF89" + "b".repeat(5)
         val normalized = ConversationTitle.normalize(name)!!
-        assertEquals("a".repeat(59), normalized)
+        assertEquals("a".repeat(59) + "\uD83C\uDF89", normalized)
+    }
+
+    @Test
+    fun `a name is never cut through an emoji at the edge`() {
+        val name = "a".repeat(59) + "\uD83C\uDF89"
+        val normalized = ConversationTitle.normalize(name)!!
+        assertEquals("a".repeat(59) + "\uD83C\uDF89", normalized)
     }
 }

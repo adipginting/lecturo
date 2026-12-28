@@ -164,7 +164,7 @@ whose "key" is the install's anonymous device id — generated once, stored in
 DataStore, and the thing a future account or paid plan hangs off. The server is
 deliberately dumb: counters per device per day in one JSON file, no message
 logging, no business logic in the app (the single `free` plan lives in
-`lecturo-relay/src/main/kotlin/lecturo/relay/Quota.kt`).
+`lecturo-relay/src/quota.rs`).
 
 **Settings.** Provider selection, per-provider keys and models, Calibre and
 Zotero addresses, saved prompts. API keys are AES/GCM-encrypted through the
@@ -326,9 +326,10 @@ rules. The conversation aggregate in `:domain` pins the life of a chat — a dra
 is sent once, named from its first message, never left nameless — and its PDF
 page rule decides where a book opens when the stored position is unreadable. The
 relay is checked the same way —
-`cd ../lecturo-relay && ../gradlew test`, 10 tests over quota rules, the store's
-durability, and config parsing — and has been driven end-to-end against a fake
-upstream: quota denial, model override, per-device counters.
+`cargo test --workspace` from the repo root, covering quota rules, the store's
+durability, config parsing, HTTP error envelopes, and SSE passthrough — and has
+been driven end-to-end against a fake upstream: quota denial, model override,
+per-device counters.
 
 Chat has also been driven against a real provider rather than a mock: the device
 holds a DeepSeek conversation, and no endpoint override is configured.

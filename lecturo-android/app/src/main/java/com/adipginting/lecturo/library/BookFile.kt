@@ -1,7 +1,10 @@
 package com.adipginting.lecturo.library
 
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 
 /**
  * What a file actually holds, judged by its bytes. The name and the server's
@@ -22,10 +25,16 @@ internal object BookFile {
         byteArrayOf(0x50, 0x4B, 0x07, 0x08),
     )
 
-    /** `"pdf"`, `"epub"`, or null when [header] is neither. */
+    private val EPUB_MIMETYPE = "application/epub+zip".toByteArray()
+
+    /**
+     * `"pdf"` for the PDF signature, `"zip"` for a ZIP container, or null when
+     * [header] is neither. A header can prove a PDF or identify a ZIP, but only
+     * the archive entries can confirm an EPUB; see [detect].
+     */
     fun sniff(header: ByteArray): String? = when {
         header.beginsWith(PDF) -> "pdf"
-        ZIP_HEADERS.any { header.beginsWith(it) } -> "epub"
+        ZIP_HEADERS.any { header.beginsWith(it) } -> "zip"
         else -> null
     }
 
@@ -42,14 +51,65 @@ internal object BookFile {
     }
 
     /**
-     * Why [file] cannot be read as a book, or null when its bytes look like one.
-     * This only judges a file's very start, so a ZIP that is not an EPUB passes
-     * here and is left to the reader to reject.
+     * The book format [file] holds — `"pdf"` or `"epub"` — or null when it is
+     * neither. A ZIP is an EPUB only when it carries an EPUB `mimetype` entry or
+     * a `META-INF/container.xml` entry.
      */
+    fun detect(file: File): String? {
+        if (!file.exists()) return null
+        val header = file.inputStream().use(::readHeader)
+        return when (sniff(header)) {
+            "pdf" -> "pdf"
+            "zip" -> if (isEpub(file)) "epub" else null
+            else -> null
+        }
+    }
+
+    /** Why [file] cannot be read as a book, or null when its bytes prove one. */
     fun problem(file: File): String? {
         if (!file.exists()) return "The file for this document is missing from the library."
         val header = file.inputStream().use(::readHeader)
-        return if (sniff(header) == null) describe(header) else null
+        return if (detect(file) == null) describe(header) else null
+    }
+
+    private fun isEpub(file: File): Boolean = try {
+        ZipFile(file).use { zip ->
+            var epub = false
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                when (entry.name) {
+                    "META-INF/container.xml" -> {
+                        epub = true
+                        break
+                    }
+                    "mimetype" -> if (entryStartsWith(zip, entry, EPUB_MIMETYPE)) {
+                        epub = true
+                        break
+                    }
+                }
+            }
+            epub
+        }
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+
+    private fun entryStartsWith(zip: ZipFile, entry: ZipEntry, prefix: ByteArray): Boolean {
+        val actual = ByteArray(prefix.size)
+        var filled = 0
+        zip.getInputStream(entry).use { input ->
+            while (filled < actual.size) {
+                val read = input.read(actual, filled, actual.size - filled)
+                if (read <= 0) break
+                filled += read
+            }
+        }
+        if (filled < prefix.size) return false
+        return prefix.indices.all { actual[it] == prefix[it] }
     }
 
     /** True when [header] is markup — a download page far more often than a book. */

@@ -33,19 +33,30 @@ class DocumentImporter(
 
         val document = stream.use { input ->
             val header = BookFile.readHeader(input)
-            val format = BookFile.sniff(header)
-                ?: throw IllegalArgumentException(BookFile.describe(header, displayName))
-            val fileName = "$id.$format"
-            File(dir, fileName).outputStream().use { output ->
-                output.write(header)
-                input.copyTo(output)
+            val temp = File(dir, "$id.tmp")
+            try {
+                temp.outputStream().use { output ->
+                    output.write(header)
+                    input.copyTo(output)
+                }
+                val format = BookFile.detect(temp)
+                    ?: throw IllegalArgumentException(BookFile.describe(header, displayName))
+                val fileName = "$id.$format"
+                val target = File(dir, fileName)
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
+                Document(
+                    id = DocumentId(id),
+                    title = displayName.substringBeforeLast('.'),
+                    fileName = fileName,
+                    format = DocumentFormat.of(format),
+                )
+            } catch (failure: Exception) {
+                temp.delete()
+                throw failure
             }
-            Document(
-                id = DocumentId(id),
-                title = displayName.substringBeforeLast('.'),
-                fileName = fileName,
-                format = DocumentFormat.of(format),
-            )
         }
         repo.add(document)
         document

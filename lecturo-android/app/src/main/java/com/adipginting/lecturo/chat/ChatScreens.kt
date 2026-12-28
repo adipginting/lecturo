@@ -106,7 +106,7 @@ class ConversationListViewModel(app: Application) : AndroidViewModel(app) {
     val prompts: StateFlow<List<Prompt>> = promptsStore.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val selectedProvider = settings.selectedProvider
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "openai")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ChatSettings.DEFAULT_PROVIDER)
 
     var createError by mutableStateOf<String?>(null)
         private set
@@ -504,7 +504,7 @@ class ChatViewModel(
             val conversation = store.get(conversationId)
             title = conversation?.title ?: "Chat"
             providerName = conversation?.let { providerDisplayName(it.providerId) } ?: ""
-            selectedProviderId = conversation?.providerId ?: "openai"
+            selectedProviderId = conversation?.providerId ?: ChatSettings.DEFAULT_PROVIDER
             contextExcerpt = conversation?.contextText
             contextMeta = conversation?.let {
                 excerptMetadata(it.docTitle, it.docLocator, it.createdAt)

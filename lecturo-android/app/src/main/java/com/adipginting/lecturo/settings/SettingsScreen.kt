@@ -71,7 +71,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val promptsStore: Prompts = AppContainer.prompts(app)
 
     val selectedProvider = chatSettings.selectedProvider
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "openai")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ChatSettings.DEFAULT_PROVIDER)
 
     val compactionThreshold = chatSettings.compactionThreshold
         .stateIn(

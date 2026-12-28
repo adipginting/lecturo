@@ -7,7 +7,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * Fetching a book is not one request. Standard Ebooks answers the book URL with
@@ -19,7 +22,27 @@ import java.net.InetSocketAddress
  */
 class BookFetchTest {
 
-    private val epub = "PK\u0003\u0004".toByteArray() + "a real book".toByteArray()
+    private val epub: ByteArray = run {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("mimetype"))
+            zip.write("application/epub+zip".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("META-INF/container.xml"))
+            zip.write("<container/>".toByteArray())
+            zip.closeEntry()
+        }
+        out.toByteArray()
+    }
+    private val notEpubZip: ByteArray = run {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("readme.txt"))
+            zip.write("not a book".toByteArray())
+            zip.closeEntry()
+        }
+        out.toByteArray()
+    }
     private val pdf = "%PDF-1.7\nbook".toByteArray()
 
     /** The gateway page as served, refresh pointing at the query-string URL. */
@@ -94,6 +117,16 @@ class BookFetchTest {
         BookFetch().fetch("$base/doc").use { fetched ->
             assertEquals("pdf", fetched.format)
         }
+    }
+
+    @Test
+    fun `a zip that is not an epub is refused`() = withServer(
+        mapOf("/book.epub" to ("application/zip" to notEpubZip)),
+    ) { base ->
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            BookFetch().fetch("$base/book.epub")
+        }
+        assertTrue(failure.message!!, failure.message!!.contains("not a PDF"))
     }
 
     @Test

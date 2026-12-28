@@ -1,18 +1,27 @@
 package com.adipginting.lecturo.library
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
 import java.io.Closeable
+import java.io.File
+import okio.BufferedSource
+import okio.buffer
+import okio.source
 
 /** What arrived: the format its bytes prove, where it came from, and the body to drain. */
 internal class Fetched(
     val format: String,
     val url: String,
     val body: ResponseBody,
+    private val tempFile: File? = null,
 ) : Closeable {
-    override fun close() = body.close()
+    override fun close() {
+        body.close()
+        tempFile?.delete()
+    }
 }
 
 /**
@@ -49,7 +58,10 @@ internal class BookFetch(private val client: OkHttpClient = OkHttpClient()) {
         val source = body.source()
         source.request(BookFile.HEADER_BYTES.toLong())
         val header = source.buffer.copy().readByteArray(source.buffer.size)
-        BookFile.sniff(header)?.let { return Fetched(it, url, body) }
+        when (BookFile.sniff(header)) {
+            "pdf" -> return Fetched("pdf", url, body)
+            "zip" -> return fetchEpub(body, header, url)
+        }
 
         val forward = if (BookFile.isWebPage(header) && hops < MAX_HOPS) {
             source.request(GATEWAY_BYTES.toLong())
@@ -65,6 +77,29 @@ internal class BookFetch(private val client: OkHttpClient = OkHttpClient()) {
         // this one — OPDS catalogues authenticate with headers.
         val onward = if (target.toHttpUrlOrNull()?.host == response.request.url.host) headers else emptyMap()
         return fetch(target, onward + ("Referer" to url), hops + 1)
+    }
+
+    /**
+     * A ZIP header only proves the container. The archive is spooled to a temp
+     * file so its entries can confirm an EPUB before the body is handed on.
+     */
+    private fun fetchEpub(body: ResponseBody, header: ByteArray, url: String): Fetched {
+        val temp = File.createTempFile("lecturo-book-", ".zip")
+        try {
+            body.byteStream().use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+        } catch (failure: Throwable) {
+            temp.delete()
+            throw failure
+        } finally {
+            body.close()
+        }
+        if (BookFile.detect(temp) == "epub") {
+            return Fetched("epub", url, FileResponseBody(temp), temp)
+        }
+        temp.delete()
+        throw IllegalArgumentException(BookFile.describe(header, url))
     }
 
     companion object {
@@ -96,4 +131,13 @@ internal class BookFetch(private val client: OkHttpClient = OkHttpClient()) {
             return raw.replace("&amp;", "&")
         }
     }
+}
+
+/** Reads a spooled download back as a response body until [Fetched.close] deletes it. */
+private class FileResponseBody(private val file: File) : ResponseBody() {
+    override fun contentType(): MediaType? = null
+
+    override fun contentLength(): Long = file.length()
+
+    override fun source(): BufferedSource = file.inputStream().source().buffer()
 }

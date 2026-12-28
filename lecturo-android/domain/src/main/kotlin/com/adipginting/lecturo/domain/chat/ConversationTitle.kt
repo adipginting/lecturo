@@ -29,9 +29,23 @@ object ConversationTitle {
     private fun shorten(input: String, maxLength: Int): String? = input
         .replace(WHITESPACE, " ")
         .trim()
-        .take(maxLength)
+        .takeCodePoints(maxLength)
         .trimEnd()
-        // A cut can land between the halves of an emoji, leaving half a pair.
-        .let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
         .takeIf { it.isNotEmpty() }
+
+    /**
+     * The first [maxLength] Unicode scalar values of this string. A name is
+     * measured in characters a reader would count, not UTF-16 code units, so a
+     * cut never lands between the halves of an emoji.
+     */
+    private fun String.takeCodePoints(maxLength: Int): String {
+        if (maxLength <= 0) return ""
+        var codePoints = 0
+        var end = 0
+        while (end < length && codePoints < maxLength) {
+            end += Character.charCount(codePointAt(end))
+            codePoints++
+        }
+        return substring(0, end)
+    }
 }
