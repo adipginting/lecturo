@@ -1,0 +1,163 @@
+# Lecturo production stack for a single VPS, in Docker.
+#
+# Copy .env.example to .env, fill it in, then run ./deploy.sh (or
+# `docker compose --env-file .env up -d --build --wait`).
+#
+# Only Caddy publishes host ports (80, 443, 443/udp). Postgres, SeaweedFS,
+# the web app and the relay stay on the private Compose network.
+
+name: lecturo
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in deploy/vps/.env}
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?set RELAY_DOMAIN in deploy/vps/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/vps/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      relay:
+        condition: service_healthy
+    logging: *default-logging
+    networks:
+      - lecturo
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lecturo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/vps/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-lecturo}
+    volumes:
+      # postgres:18 stores PGDATA under /var/lib/postgresql/18/docker; mount
+      # the parent so upgrades/copies keep the whole cluster directory.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    logging: *default-logging
+    networks:
+      - lecturo
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:3.71
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/usr/local/bin/seaweedfs-entrypoint.sh"]
+    environment:
+      BLOB_ACCESS_KEY: ${BLOB_ACCESS_KEY:?set BLOB_ACCESS_KEY in deploy/vps/.env}
+      BLOB_SECRET_KEY: ${BLOB_SECRET_KEY:?set BLOB_SECRET_KEY in deploy/vps/.env}
+    volumes:
+      - ./seaweedfs-entrypoint.sh:/usr/local/bin/seaweedfs-entrypoint.sh:ro
+      - seaweed_data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - nc -z 127.0.0.1 8333 && nc -z 127.0.0.1 9333
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    logging: *default-logging
+    networks:
+      - lecturo
+
+  web:
+    image: ${WEB_IMAGE:-lecturo-web:local}
+    build:
+      context: ../../lecturo-web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LECTURO_ADDR: ":8787"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-lecturo}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lecturo}?sslmode=disable"
+      LECTURO_ENCRYPTION_KEY: ${LECTURO_ENCRYPTION_KEY:?set LECTURO_ENCRYPTION_KEY in deploy/vps/.env}
+      LECTURO_COOKIE_SECURE: "true"
+      BLOB_ENDPOINT: ${BLOB_ENDPOINT:-seaweedfs:8333}
+      BLOB_ACCESS_KEY: ${BLOB_ACCESS_KEY:?set BLOB_ACCESS_KEY in deploy/vps/.env}
+      BLOB_SECRET_KEY: ${BLOB_SECRET_KEY:?set BLOB_SECRET_KEY in deploy/vps/.env}
+      BLOB_BUCKET: ${BLOB_BUCKET:-lecturo}
+      BLOB_REGION: ${BLOB_REGION:-us-east-1}
+      BLOB_USE_SSL: "${BLOB_USE_SSL:-false}"
+      BLOB_VIRTUAL_HOST: "${BLOB_VIRTUAL_HOST:-false}"
+      # Server-side calls to Lecturo Cloud stay on the private network.
+      LECTURO_RELAY_URL: "http://relay:8787/v1"
+      LECTURO_ZOTERO_BASE_URL: ${LECTURO_ZOTERO_BASE_URL:-https://api.zotero.org}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging: *default-logging
+    networks:
+      - lecturo
+
+  relay:
+    image: ${RELAY_IMAGE:-lecturo-relay:local}
+    build:
+      context: ../..
+      dockerfile: lecturo-relay/Dockerfile
+    restart: unless-stopped
+    environment:
+      RELAY_PORT: "8787"
+      QUOTA_FILE: /data/relay-quota.json
+      UPSTREAM_BASE_URL: ${UPSTREAM_BASE_URL:?set UPSTREAM_BASE_URL in deploy/vps/.env}
+      UPSTREAM_API_KEY: ${UPSTREAM_API_KEY:?set UPSTREAM_API_KEY in deploy/vps/.env}
+      UPSTREAM_MODEL: ${UPSTREAM_MODEL:?set UPSTREAM_MODEL in deploy/vps/.env}
+      FREE_DAILY_REQUESTS: ${FREE_DAILY_REQUESTS:-50}
+      FREE_DAILY_TOKENS: ${FREE_DAILY_TOKENS:-100000}
+    volumes:
+      - relay_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    logging: *default-logging
+    networks:
+      - lecturo
+
+volumes:
+  postgres_data:
+  seaweed_data:
+  relay_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  lecturo:
+    driver: bridge

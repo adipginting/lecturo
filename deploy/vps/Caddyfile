@@ -1,0 +1,36 @@
+# Reverse proxy + automatic HTTPS for the Lecturo VPS stack.
+# Domains and ACME account email come from deploy/vps/.env.
+{
+	email {$ACME_EMAIL}
+	admin off
+}
+
+{$WEB_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 300MB
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		-Server
+	}
+	reverse_proxy web:8787 {
+		# Stream SSR/SSE responses without proxy buffering.
+		flush_interval -1
+	}
+}
+
+{$RELAY_DOMAIN} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy relay:8787 {
+		# SSE chat streams must flush immediately.
+		flush_interval -1
+	}
+}
