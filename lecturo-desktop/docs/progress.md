@@ -1,4 +1,7 @@
-# lecturo-desktop — Progress Log
+# lecturo-desktop — Progress Log (historical C# implementation)
+
+> Historical log of the first C#/.NET/Avalonia desktop app. The current app is
+> Rust + GPUI; see [`status.md`](status.md) and [`architecture.md`](architecture.md).
 
 Running log of implementation sessions. Read this first when picking up work.
 Companion to `plan.md` (the spec); both files are gitignored local docs.

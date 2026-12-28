@@ -154,8 +154,9 @@ downloaded, marked and opened on its own.
 ### S13 — Open a PDF / EPUB **[built]**
 *Condition:* a document is opened.
 *Narration:* a spinner, then the page. **EPUB renders natively** in a scrolling
-readable column (Source Serif 4); **PDF renders through WebKitGTK's own viewer**.
-Both resume at the stored position. Failure to open is a sentence, not a crash.
+reading column (Source Serif 4); **PDF renders through PDFium** (one page at a
+time, with drag selection and crop). Both resume at the stored position.
+Failure to open is a sentence, not a crash.
 
 ### S14 — Reading controls **[built]**
 *Condition:* the book is open.
@@ -386,8 +387,8 @@ sent.
 | Share intent | Drag-and-drop, "Open with", or paste URL |
 | Room | SQLite (`lecturo.db`) |
 | DataStore | `settings.json` |
-| AndroidKeyStore (AES/GCM) | libsecret, or AES-256-GCM file fallback |
-| WebView + Readium | Native Avalonia (EPUB) + WebKitGTK viewer (PDF) |
+| AndroidKeyStore (AES/GCM) | OS secret service (libsecret-compatible), session-only fallback with warning |
+| WebView + Readium | GPUI native reader: EPUB extracted chapters + PDFium PDF pages |
 | Floating selection action mode | OS context menu + reader top-bar Save / Ask AI |
 | Rotation / font scale / locale | Window resize / system theme / DPI |
 | Insets, IME padding | Window layout; composer pinned to panel bottom |

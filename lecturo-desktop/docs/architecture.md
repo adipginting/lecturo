@@ -1,167 +1,168 @@
 # Architecture
 
+Lecturo desktop is a Rust application using **GPUI 0.3.0** (`gpui`,
+`gpui_platform`) on Linux, sharing pure domain rules through the workspace
+[`lecturo-domain`](../../crates/lecturo-domain) crate. The previous C#/.NET/
+Avalonia implementation was removed after the rewrite; its historical ADRs
+remain under [`adr/`](adr/), and the repository-wide migration decision is in
+[`docs/adr/0001-stack-convergence-and-rewrite-plan.md`](../../docs/adr/0001-stack-convergence-and-rewrite-plan.md).
+
 ## Stack
 
 | Concern | Choice |
 |---|---|
-| Runtime | .NET 10 (`net10.0`) |
-| UI | Avalonia 12.1.1 (FluentTheme, light) |
-| MVVM | CommunityToolkit.Mvvm 8.4.2 (partial `[ObservableProperty]`, `[RelayCommand]`) |
-| Storage | Microsoft.Data.Sqlite 10.0.11, hand-written SQL, single-baseline schema |
-| WebView | Avalonia.Controls.WebView 12.1.0 (`NativeWebView`) — **fallback only** |
-| Markdown | Markdig 1.3.2 (render), ReverseMarkdown 6.2.1 (EPUB XHTML → Markdown) |
-| PDF | PdfPig 0.1.16 (text extraction + embedded-image extraction) |
+| Language / toolchain | Rust 1.100.1 (pinned in `rust-toolchain.toml`) |
+| UI | GPUI 0.3.0 + `gpui_platform` (Wayland + X11), custom widgets/theme |
+| Shared rules | `lecturo-domain` crate (budget, titles, providers, vision, skills, roles, import sniffing, UUIDv7) |
+| Storage | SQLite (`rusqlite`, bundled), hand-written SQL, schema v2 migrations, UUIDv7 ids |
+| Secrets | freedesktop Secret Service via `keyring` (sync D-Bus), session-only in-memory fallback with visible warning |
+| PDF | PDFium via `pdfium-render` + bundled `assets/pdfium/libpdfium.so` |
+| EPUB | `zip` + `quick-xml` extraction (metadata, spine, TOC/NCX, chapters, cover) |
+| HTTP | `reqwest` blocking with rustls for providers, URL import, Calibre/Zotero, skills |
+| Images | `image` crate (PNG; EPUB cover formats via feature unification) |
+| File picker | `rfd` GTK3 native dialog |
+| Markdown/TeX | in-crate compact Markdown parser + simplified TeX-to-Unicode renderer |
 
-Five projects, all `net10.0`:
+## Modules
 
-| Project | What it holds |
-|---|---|
-| `Lecturo.csproj` (repo root) | The app: views, view models, the design system, and the rendering helpers (`ReaderService`, `CoverService`, `MathsHtml`) |
-| `Application/Lecturo.Application.csproj` | Use cases and **ports** (repository/fetcher/chat interfaces); references `Domain` only |
-| `Infrastructure/Lecturo.Infrastructure.csproj` | Adapters implementing the ports — SQLite repositories, `FileStore`, the HTTP fetcher and skill catalog, `ChatClient`, the remote-library sources, the settings and secret stores |
-| `Domain/Lecturo.Domain.csproj` | The model and its rules — `Conversation`, `Excerpt`, `Message`, `ConversationTitle` (in `Domain.Chat`), `Document`, `RenderMode`, `Prompt`, `Skill`, `Provenance` |
-| `Tests/Lecturo.Tests.csproj` | xunit tests over the domain, the use cases (fakes, no DB), the schema, and the layering |
-
-The domain references nothing. It does not know what SQLite is, what HTTP is, or
-that Avalonia exists, so the rules in it cannot be bent by a view that finds them
-inconvenient. Namespace `Lecturo.Domain` for the model, `Lecturo.*` for the app.
-See [adr/0003](adr/0003-application-layer-over-ports.md) for the application
-layer and why view models no longer take repositories.
+```
+src/
+  main.rs            calls ui::run()
+  lib.rs             crate module exports
+  ui/                GPUI shell and screens
+    mod.rs           Services/init_services, shell state, key router, task pump, nav rail
+    theme.rs         design tokens + embedded Plus Jakarta Sans / Source Serif 4
+    widgets.rs       shared widgets
+    util.rs          panel-target / URL / token helpers + tests
+    markdown.rs      Markdown subset + TeX simplification + tests
+    library.rs       Local / Calibre / Zotero library screens
+    reader.rs        PDFium / EPUB reader surfaces
+    chat.rs          docked chat panel, streaming send, retry, prompt chips
+    chats.rs         Drafts / Conversations lists
+    settings.rs      provider, vision, prompts, servers, marketplace settings
+    skills.rs        marketplace browse/install/run screen
+  application/       use cases over ports
+    chat.rs          ChatService: drafts, send, streaming, retry, compaction, prompts, append/open conversation
+    settings.rs      SettingsService over provider settings + secret keys
+    library.rs       LibraryService: sniff, copy, URL/remote import seams
+    prompts.rs       PromptsService (CRUD, cap 12)
+    skills.rs        SkillService/catalog parsing/run -> conversation
+    catalog.rs       CatalogService: provenance + remote imports
+  ports.rs           repository, secret, settings, chat, catalog traits
+  storage.rs         SqliteStore implementing repositories + schema v1→v2 migration
+  secrets.rs         KeyringSecretStore, Memory/File test adapters, create_secret_store
+  models.rs          persistence/view models (Document, Conversation, Message, Prompt, Skill, …)
+  chat_client.rs     HttpChatClient + provider-aware client helpers
+  llm/               provider families, wire types, SSE parser, OpenAI/Anthropic clients, model listing
+  reader/
+    pdf.rs           PDFium load/render/text extraction/word boxes
+    epub.rs          EPUB parse: metadata, spine, TOC, chapters, cover, full text
+    mod.rs           selection/crop geometry, re-exports
+  covers.rs          PDF/EPUB cover PNG + cache helpers
+  fetch.rs           URL document fetch, HTML gateway following (≤3 hops), sniffing
+  remote/            Calibre OPDS + Zotero Web API clients, URL/XML helpers
+  paths.rs           data dir resolution (LECTURO_DATA_DIR / XDG)
+assets/pdfium/       Linux libpdfium.so (chromium/8230) + LICENSE + VERSION
+Assets/Fonts/        Plus Jakarta Sans + Source Serif 4
+```
 
 ## Composition root
 
-`App.axaml.cs` builds everything by hand (no DI container): `AppPaths` →
-`Database` → repositories → `SettingsService` → `SecretStore.Create()` →
-services → view models → `MainWindow`. It also applies two dev aids (below).
+`ui::init_services()` builds `SqliteStore` → `LibraryService`, `PromptsService`,
+`ChatService` (`with_prompts`, `with_provider_routing`),
+`SettingsService` (`with_secrets`), `SkillService` (HTTP marketplace catalog),
+`CatalogService`; remote sources (Calibre/Zotero) are rebuilt from stored
+settings and decrypted credentials for each operation. Environment overrides
+(`LECTURO_PROVIDER`, `LECTURO_BASE_URL`, `LECTURO_MODEL`, `LECTURO_API_KEY`) are
+applied only when set; otherwise saved Settings persist.
 
-`Program.cs` is the standard Avalonia bootstrap (`UsePlatformDetect`,
-`WithInterFont`, `LogToTrace`).
+## Data model (SQLite, `$LECTURO_DATA_DIR` or `~/.local/share/lecturo-gpui`)
 
-## Layers
+A data directory separate from the former C# app (`~/.local/share/lecturo`) is
+used so existing C# data is never opened or modified. Schema is at
+`PRAGMA user_version = 2` (v1 baseline preserved and upgraded in place):
 
-```
-Views/ + ViewModels/        screens observe view models
-Application/                use cases + ports (references Domain only)
-Services/                   rendering helpers still in the app (ReaderService, CoverService, MathsHtml)
-Infrastructure/             adapters: SQLite repositories, HTTP, settings, secrets (implements Application ports)
-Domain/                     the model and its rules, in its own project
-Tests/                      xunit: the domain, the use cases (fakes), the schema, the layering
-Styles/ + Controls/         design system and reusable controls
-```
+- `documents` — UUIDv7 id, title, format (`pdf`/`epub`), file name in copied
+  library, opaque locator, updated timestamp.
+- `conversations` — draft/conversation row; null `sent_at` means draft; frozen
+  excerpt/locator/context image; provider/model; system prompt snapshot;
+  `prompt_id`; usage timestamps.
+- `messages` — role `user`/`assistant`, text, `is_summary` flag (summary is an
+  assistant message, never a third role), `superseded`, image path, created.
+- `prompts`, `skills`, `skill_runs`, `document_sources` (provenance), `settings`,
+  `provider_settings`.
 
-Screens never touch storage or the network directly; they go through view models,
-which call application services. Dependency direction is enforced two ways: by
-the project references (`Application → Domain`; `Infrastructure → Application,
-Domain`; the app → both) and by `Tests/ArchitectureTests`, which fails if a view
-model or the application layer references `Lecturo.Infrastructure`. A view model
-is where a screen's state lives; a *rule* is not: if it is true regardless of
-which screen is asking, it belongs in `Domain/`; if it is a use case, it belongs
-in `Application/`.
+Provider keys and Calibre/Zotero passwords live in the OS secret store (or the
+clearly reported session-only fallback), never SQLite. Covers/crops/cache live
+under the data directory's `covers/`, `crops/`, `cache/` folders.
 
-## Data model (SQLite, `~/.local/share/lecturo/lecturo.db`)
+## Reader
 
-The schema is a single baseline: `PRAGMA user_version` is **1**, and
-`Database.ApplyMigration1` creates every table directly. The app is pre-release,
-so the migration history was reset to zero rather than accumulated. The tables
-are `documents`, `prompts`, `conversations`, `messages`, `document_sources`,
-`skills` and `skill_runs`, and every generated primary key is a UUIDv7 string
-(SQLite cannot mint one, so the repositories generate it on insert). See
-[database-schema.svg](database-schema.svg) for the shape.
+- **PDF** — every PDF is rendered via PDFium (`PdfEngine`): page images as PNG,
+  word boxes from character bounds for drag selection, crop geometry in
+  normalized coordinates, page count/text extraction for skills, locator is a
+  1-based page number. No WebKitGTK fallback exists; scanned PDFs render through
+  the same PDFium path.
+- **EPUB** — ZIP → `META-INF/container.xml` → OPF spine; chapters are extracted
+  as plain text with title/author/cover metadata and TOC/NCX titles; locator is
+  a 1-based chapter index. Reading surface is scrollable extracted chapter text.
+- **Covers** — PDF first page via PDFium; EPUB extracted cover image
+  normalized to PNG; cached by document id.
+- **URL import** — `fetch.rs` downloads with a 256 MiB cap, sniffs bytes for
+  PDF/EPUB, follows HTML download links/meta-refresh up to three hops, resolves
+  relative links, and derives titles from Content-Disposition/URL.
 
-Repositories (in `Infrastructure/`): `DocumentRepository`, `ChatRepository`,
-`PromptRepository` (prompts are their own aggregate), `DocumentSourceRepository`
-(the `Provenance` records), `SkillRepository`. `ChatRepository` carries both
-halves of a conversation's life — `ListDrafts()` is `sent_at IS NULL`,
-`ListConversations()` is `sent_at IS NOT NULL` — because a draft and a
-conversation are one row in two states.
+## Chat and providers
 
-Settings (`~/.config/lecturo/settings.json`, `AppSettings`): active provider,
-per-provider base URL + model, anonymous `DeviceId`, `ContextThreshold`,
-`VisionOverrides`, Calibre address/username, Zotero user id + base URL, skills
-`MarketplaceUrl`. **Secrets** live in the OS keychain (libsecret) or an
-AES-256-GCM file fallback — never in `settings.json`.
+- `ChatService` owns drafts, sends, auto-compaction, titles, prompt snapshots,
+  and open-conversation append rules. A draft is a conversation with no
+  `sent_at`; the first reply marks it sent and names it unless the user already
+  set a title.
+- `ChatClient` is provider-family aware via `lecturo_domain::find_provider`:
+  OpenAI-compatible (OpenAI/Kimi/OpenRouter/DeepSeek) and keyless Lecturo Cloud
+  (device id as bearer) use `/chat/completions`; Anthropic uses native
+  `/v1/messages` with `x-api-key`/`anthropic-version` and content blocks.
+- Streaming uses SSE clients under `llm/` (`send_streaming` in `ChatService`,
+  delivered to the GPUI panel through a worker thread + channel). A non-streaming
+  path and streaming fallback when an upstream ignores `stream: true` are
+  supported.
+- Context budget rules come from `lecturo-domain::context_budget`; compaction
+  folds active non-summary turns into one assistant summary (`is_summary`),
+  superseding originals and keeping them for display.
+- Vision gating uses shared provider/model rules with per-`provider/model`
+  override; images attach natively per provider family.
 
-## Reader (`Services/ReaderService.cs`)
+## GPUI shell
 
-`ReaderService.Load(doc)` resolves a document to one of four **render modes**
-(distinct from the document's `DocumentFormat`, which is only pdf or epub):
+- Single window with a left rail (Library, Reader when a document is open,
+  Chats, Settings, Skills), content pane, and a collapsible docked chat panel
+  on the right.
+- Custom theme tokens and embedded fonts (`theme.rs`); screens are modules
+  rather than XAML.
+- GPUI 0.3 has no built-in text field: the shell routes key events to one
+  active field with append/backspace/Enter/Shift+Enter/Ctrl+V support (no IME or
+  selection/cursor movement).
+- Background operations (provider sends/compaction, URL/remote downloads, skills
+  runs, model listing) run on threads and report through channels polled by the
+  shell; UI state is updated and repainted via `cx.notify()`.
 
-| Render mode | When | How it renders |
-|---|---|---|
-| `Epub` | EPUB | Unzip → OPF spine → each spine item's body → **Markdown** (ReverseMarkdown) |
-| `PdfText` | PDF with a text layer (≥200 letters) | PdfPig `ContentOrderTextExtractor`, one chapter per page |
-| `PdfImages` | PDF with no text layer but embedded page images | PdfPig `IPdfImage.TryGetPng`, one chapter (page) per image |
-| `Pdf` | PDF with neither | WebKitGTK's own viewer (rare fallback) |
+## Remote libraries
 
-A chapter is `ReaderChapter(Title, Markdown, ImagePng?)`. `ReaderViewModel`
-renders Markdown via `MarkdownPresenter` (selectable) or the page image, inside a
-native `ScrollViewer` — so scrolling and (for text) selection are reliable, and
-screenshots can crop the surface. Empty leading spine items are skipped.
-Why the surface is native rather than a WebView is recorded in
-[adr/0001](adr/0001-native-rendering-over-webview.md).
+- **Calibre** (`remote/calibre.rs`) — OPDS Atom feed parsing with `quick-xml`,
+  relative URL resolution, catalog navigation via subsection/related links,
+  OpenSearch search template discovery/fallback, Basic auth, 8 MiB feed /
+  256 MiB file limits, one row per supported format.
+- **Zotero** (`remote/zotero.rs`) — Web API item listing/search, PDF/EPUB
+  attachment selection, `Zotero-API-Key` header (configurable base URL), manual
+  redirect handling that drops the key when authority changes, 256 MiB cap.
+- Downloads go through `CatalogService::import_downloaded`, which sniffs bytes,
+  stores the blob/document row and records `document_sources` provenance.
 
-**Selection → draft** happens on the native surface: a floating pill
-(`Copy · Select all · Ask AI`) appears on a selection; `Ctrl+Enter` and a
-right-click menu do the same. **Screenshots** enter a crop mode
-(drag a rectangle → Capture) that renders the surface to a PNG with
-`RenderTargetBitmap`, crops with `DrawingContext.DrawImage`, and opens an image
-draft.
+## Skills
 
-## Chat (`Services/ChatService.cs`, `ViewModels/ChatPanelViewModel.cs`)
-
-- One `CompleteAsync(providerId, systemPrompt, history, imagePath?)` for all
-  providers. OpenAI/Kimi/OpenRouter/DeepSeek share the OpenAI chat-completions
-  shape; **Lecturo Cloud** is the same client but authenticates with the install
-  `DeviceId` as a bearer and no key; Anthropic uses the native Messages API.
-- An optional context image is attached to the first user message (OpenAI
-  `image_url` data URI / Anthropic base64 image).
-- A conversation is per-excerpt (or per-screenshot), named from the first message,
-  renameable — the naming rules live in `Domain/ConversationTitle`. **A draft is a
-  conversation with no `sent_at`** ([ADR 0002](adr/0002-drafts-are-unsent-conversations.md)):
-  asking creates the draft row, the first reply sends it, and a reply that never
-  arrives leaves it a draft to retry rather than rolling anything back.
-  `ActiveHistory` sends the summary + non-superseded turns.
-- **The context counter** (`Domain/ContextCounter`) shows what the next call would
-  carry. Before a provider has reported usage it estimates the whole payload at
-  four characters to a token; after a reply it starts from the prompt tokens the
-  provider actually counted (`CompleteAsync` returns them, stored as
-  `last_prompt_tokens` / `last_call_at`) and adds only what has arrived since.
-- **The budget** (`Domain/ModelWindow`) is the model's window less room for the
-  reply and a safety margin, floored and capped; an unknown model keeps 8 000 and
-  a threshold the reader typed wins outright. Crossing it compacts.
-- **Maths.** `Domain/MathSplit` divides a reply into prose and formulas — `$$…$$`
-  and `\[…\]` display, `\(…\)` inline, and `$…$` only when it is one line with no
-  space inside and carries a maths-only character, which keeps `$5 and $10` as
-  money. A message with a formula is rendered by `Controls/MathsView`: a WebView
-  over `Services/MathsHtml`, which renders the prose with Markdig, hands the TeX
-  over in `data-tex` attributes, and lets the bundled **KaTeX 0.16.22**
-  (`Assets/katex/`, copied into the data directory on first use) typeset it and
-  report the height it needs. A message without maths never pays for a WebView.
-  A Settings toggle turns the whole thing off.
-
-## Remote libraries (`Services/RemoteLibrary.cs`)
-
-`IRemoteLibrarySource` — `Browse / Search / Download`:
-
-- **`CalibreSource`** — OPDS (Atom/XML): acquisition links, `subsection`
-  catalogs, OpenSearch `{searchTerms}`, HTTP Basic auth.
-- **`ZoteroSource`** — Web API attachments (`/users/{id}/items?itemType=attachment`),
-  configurable base URL, `Zotero-API-Version` + bearer key, `q=` search.
-
-Downloads create a `document_sources` row; the remote list marks downloaded items
-and reopens the local copy without network.
-
-## Skills (`Services/SkillService.cs`)
-
-A JSON marketplace (`{skills:[…]}` or a bare array) is browsed and installed into
-`skills`; `RunAsync` applies one skill to one document — it creates a *sent*
-conversation (`CreateSentConversation`: a run does its own asking, so its result
-is not a draft) whose system prompt is the skill instruction and whose context is
-the running chapter, calls the provider, and records a `skill_runs` row
-(`Running` → `Done`/`Failed`). Priced skills install but refuse to run.
-
-## Covers (`Services/CoverService.cs`)
-
-Extracts an EPUB cover (the OPF `cover` meta, `properties="cover-image"`, or a
-`cover` image item) and caches it under `~/.local/share/lecturo/covers/<id>`;
-PDF covers fall back to the tinted initial tile.
+A marketplace JSON (`{skills:[…]}` or array) is fetched over HTTP, parsed by
+the canonical shared skill manifest rules (`template` key, defaults), installed
+into `skills`, enabled/disabled/deleted, and run against a document's extracted
+text. Runs are refused for paid skills without entitlement; enabled paid/free
+runs render `{{book}}`/`{{excerpt}}`, call the provider, persist a conversation
+and a `skill_runs` row.

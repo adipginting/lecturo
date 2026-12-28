@@ -1,9 +1,4 @@
-# Dependencies
-node_modules/
-
 # Build outputs
-dist/
-build/
 target/
 
 # Environment
@@ -20,7 +15,3 @@ Thumbs.db
 # Editor
 .vscode/
 .idea/
-
-# .NET
-bin/
-obj/

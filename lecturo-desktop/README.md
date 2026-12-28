@@ -1,52 +1,66 @@
 # Lecturo — Desktop
 
-A personal PDF/EPUB reader for the desktop: select text while reading into
-**Saved**, then ask an LLM about an excerpt in its own conversation. Desktop port
-of [`adipginting/lecturo`](https://github.com/adipginting/lecturo), styled after
-the **Lecturo Web · Expanded** boards in Penpot.
+A personal PDF/EPUB reader for the desktop, rewritten in **Rust + GPUI**:
+select text while reading, ask an LLM about the excerpt in a **draft** (an
+unsent conversation), and keep the conversation with the passage as its frozen
+context. The UI follows the **Lecturo Web · Expanded** boards in Penpot.
 
-Built with .NET 10 + Avalonia 12 (MVVM, `CommunityToolkit.Mvvm`), with the model
-and its rules in a `Domain` project that has no dependencies and its own tests.
-UI text is **Plus Jakarta Sans**, the reading surface **Source Serif 4**.
+The desktop port is Linux-first using GPUI 0.3.0 (pinned), PDFium for PDF
+rendering/selection/crop, SQLite for local storage, and the OS secret service
+for provider keys. Shared rules come from the workspace
+[`lecturo-domain`](../crates/lecturo-domain) crate.
 
 ```sh
-dotnet build
-dotnet run
-dotnet test Tests
+# from the repository root (workspace is pinned in rust-toolchain.toml)
+cargo run -p lecturo-desktop -- /path/to/book.epub
+
+cargo test -p lecturo-desktop
 ```
 
-Windows is a publish, not a port: `dotnet publish -c Release -r win-x64` (see
-[`docs/development.md`](docs/development.md)).
+See [`docs/development.md`](docs/development.md) for Linux system packages and
+environment variables, [`docs/architecture.md`](docs/architecture.md) for the
+crate layout and data model, and [`docs/status.md`](docs/status.md) for the
+feature coverage and known limitations.
+
+## Highlights
+
+- **Reading** — PDFium page rendering with drag-selection → excerpt draft and
+  drag-to-crop → screenshot draft; EPUB chapter extraction with contents list
+  and per-chapter draft capture; locator restore/save.
+- **Library** — local files (native picker, drag-and-drop, path/URL args) with
+  cached covers, URL download following gateway pages, Calibre (OPDS) and Zotero
+  (Web API) browsing/search/download with provenance, missing-file indicators,
+  and delete.
+- **Drafts and chats** — drafts are conversations with no `sent_at`; the docked
+  panel streams replies from OpenAI/Kimi/OpenRouter/DeepSeek, native Anthropic,
+  or keyless Lecturo Cloud; Markdown rendering, simplified TeX display, prompt
+  chips, compaction, retry without duplicating the user turn, rename/discard.
+- **Chats** — Drafts and Conversations tabs with previews, open, rename, delete,
+  and new-conversation entry.
+- **Settings** — providers/base URLs/models/API keys, model listing, context
+  threshold, vision override, formulas toggle, Calibre/Zotero settings,
+  marketplace URL, prompts CRUD (cap 12), device id, secret backend state.
+- **Skills** — marketplace browse/install/enable/disable/delete, run against a
+  document's extracted text → conversation, paid-skill refusal.
 
 ## Docs
 
 Start at [`docs/README.md`](docs/README.md):
 
-- [`CONTEXT.md`](CONTEXT.md) — the vocabulary the code is named after
-- [`docs/architecture.md`](docs/architecture.md) — stack, layers, data model, flows
-- [`docs/adr/`](docs/adr/) — decisions that are hard to reverse: native rendering,
-  and drafts as unsent conversations
+- [`CONTEXT.md`](CONTEXT.md) — canonical vocabulary and desktop differences
+- [`docs/architecture.md`](docs/architecture.md) — Rust crate layout, layers,
+  data model, protocol clients, GPUI UI
+- [`docs/development.md`](docs/development.md) — build/run, Linux packages,
+  environment variables, dev aids, test suites
+- [`docs/status.md`](docs/status.md) — feature coverage matrix and known gaps
 - [`docs/design.md`](docs/design.md) — design system and Penpot mapping
-- [`docs/development.md`](docs/development.md) — build/run, dev aids, test servers
-- [`docs/status.md`](docs/status.md) — coverage matrix and limitations
-- [`docs/plan.md`](docs/plan.md) — product/architecture plan
-- [`docs/interactions.md`](docs/interactions.md) — every interaction, desktop-adapted
-- [`docs/progress.md`](docs/progress.md) — dated implementation log
-- [`docs/penpot/`](docs/penpot/) — scripts that build the desktop boards in Penpot
-
-## Highlights
-
-- **Reading** — EPUB and PDF render natively (reliable scroll + selection); text
-  PDFs as Markdown, scans as extracted page images; a floating selection pill
-  (Copy · Select all · Ask AI) and drag-to-crop screenshots.
-- **Library** — import (files or drag-drop), URL download that follows gateways,
-  Calibre (OPDS) and Zotero (Web API) browsing, cached covers.
-- **Drafts and chats** — asking about a passage makes a draft: an unsent
-  conversation that survives restarts and becomes a conversation on its first
-  reply, with OpenAI / Kimi / OpenRouter / DeepSeek, Anthropic, or Lecturo Cloud
-  answering, Markdown replies, image context, and compaction.
-- **Skills** — install document-level skills from a marketplace and run them
-  against a document.
+- [`docs/interactions.md`](docs/interactions.md) — product interactions
+  (desktop-adapted)
+- [`docs/adr/`](docs/adr/) — historical architecture decisions from the first
+  desktop implementation (C#/Avalonia); the current rewrite is governed by the
+  repository-wide [convergence ADR](../docs/adr/0001-stack-convergence-and-rewrite-plan.md)
+- [`docs/plan.md`](docs/plan.md), [`docs/progress.md`](docs/progress.md) —
+  historical planning and implementation log from the C# desktop app
 
 ## License
 

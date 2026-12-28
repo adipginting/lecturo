@@ -1,0 +1,29 @@
+[package]
+name = "lecturo-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "Lecturo desktop: Rust + GPUI PDF/EPUB reader, excerpt chat, library, settings and skills client"
+publish = false
+
+[[bin]]
+name = "lecturo-desktop"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["wayland", "x11"] }
+lecturo-domain = { path = "../crates/lecturo-domain" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
+pdfium-render = "0.8.36"
+image = { version = "0.25", default-features = false, features = ["png"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.38"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots"] }
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }

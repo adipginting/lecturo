@@ -86,11 +86,11 @@ equivalent is a bottom sheet.
 _Avoid_: Sheet, drawer, sidebar
 
 **Render mode**:
-How the reading surface shows a document, which is not its format: `Epub`,
-`PdfText`, `PdfImages`, or — last resort, when a PDF has neither text nor
-extractable images — `Pdf`, where WebKitGTK's own viewer takes over and
-selection and screenshots are out of reach.
-_Avoid_: Format (a PDF has one format and three render modes)
+How the reading surface shows a document, which is not its format: every PDF
+is rendered through PDFium (one page at a time, with word boxes for selection
+and regions for crops), and EPUB is shown as extracted chapters. There is no
+WebKitGTK fallback.
+_Avoid_: Format (a PDF has one format and its reader path is PDFium)
 
 **Lecturo Cloud**:
 This port's `Destination`: the provider that answers without a key, identifying
@@ -105,8 +105,7 @@ where insights have a list of their own and skills are still unbuilt. Recorded
 here so the two vocabularies meet later instead of drifting apart silently.
 _Avoid_: Insight (desktop), Job, Task
 
-**Summary message**:
-The desktop stores a compaction summary as a message whose role is `Summary` — a
-third role rather than a flag on an assistant turn, because it is the one that
-replaces others. Providers are told it is an assistant turn.
+**Compaction summary**:
+As everywhere else, a compaction summary is an `assistant` message carrying
+`isSummary: true`, not a third role. Providers are told it is an assistant turn.
 _Avoid_: Recap, digest

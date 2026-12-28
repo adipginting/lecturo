@@ -1,4 +1,9 @@
-# lecturo — Product & Architecture Plan (platform-neutral)
+# lecturo — Product & Architecture Plan (historical C# desktop plan)
+
+> Historical document: this plan describes the first C#/.NET/Avalonia desktop
+> implementation. The desktop has since been rewritten in Rust + GPUI; see
+> [`architecture.md`](architecture.md), [`development.md`](development.md), and
+> the repository-wide convergence ADR.
 
 > **Superseded in part (2026-09-21).** This plan describes the **saved queue**:
 > selecting text puts a passage in a basket, and tapping it fires a conversation.
