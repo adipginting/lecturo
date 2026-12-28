@@ -1,0 +1,29 @@
+[package]
+name = "lecturo-relay"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "Lecturo Cloud relay: one upstream model, device-id auth, daily quota"
+
+[lib]
+name = "lecturo_relay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lecturo-relay"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+lecturo-domain = { path = "../crates/lecturo-domain" }
+reqwest = { version = "0.12", default-features = false, features = ["http2", "rustls-tls-native-roots"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-stream = { version = "0.1", default-features = false, features = ["sync"] }
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

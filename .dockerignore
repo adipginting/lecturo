@@ -1,16 +1,20 @@
-# The relay image builds from the repo root (it reuses the root Gradle wrapper).
-# Keep only the wrapper and lecturo-relay to shrink the build context.
+# The relay image builds from the repo root and only copies the Rust workspace
+# and relay sources. Keep the build context small.
 
 .git
 .github
 deploy
 lecturo-android
-lecturo-desktop
+lecturo-desktop/**
+!lecturo-desktop/Cargo.toml
+!lecturo-desktop/src/
+!lecturo-desktop/src/**
 lecturo-web
 PRD.md
 PRD.odt
 README.md
 
+target
 **/build
 **/.gradle
 **/.kotlin
@@ -19,3 +23,4 @@ README.md
 **/node_modules
 **/*.log
 .DS_Store
+.pnpm-store

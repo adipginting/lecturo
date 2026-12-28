@@ -1,0 +1,325 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Lecturo Relay API",
+    "version": "1.0.0",
+    "description": "The API behind Lecturo Cloud. The relay holds the upstream API key; clients supply an anonymous install ID instead. IDs are accepted without account verification. Conversation content passes through but is not persisted by the relay. Only daily usage counters are stored. Every relay-generated error uses the canonical envelope {\"error\":{\"code\":\"<snake_case>\",\"message\":\"<human message>\"}}. Use Authorize to enter your device ID; do not enter the upstream API key."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This relay instance"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Chat"
+    },
+    {
+      "name": "Models"
+    },
+    {
+      "name": "Health"
+    }
+  ],
+  "paths": {
+    "/v1/chat/completions": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Send a chat completion",
+        "description": "Identifies an install by its bearer device ID. Checks the current UTC day's quota, overwrites model with the server-configured model, and forwards every other field upstream unchanged. Successful responses count toward the default 50 requests and 100,000 input + output tokens per day. Limits are configurable and checked before forwarding, so a request can exceed the remaining token budget. Quota days and resets follow UTC: the day key is the current UTC date (YYYY-MM-DD) and limits reset at midnight UTC. Non-streaming requests return the upstream JSON response verbatim. Requests with stream: true, or upstream responses with a text/event-stream content type, are forwarded as Server-Sent Events as they arrive; usage is counted from the usage object in any streamed data chunk after the stream completes. The root alias /chat/completions is also supported.",
+        "operationId": "createChatCompletion",
+        "security": [
+          {
+            "DeviceId": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              },
+              "example": {
+                "model": "relay-decides",
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Explain this passage: Knowledge is power."
+                  }
+                ],
+                "stream": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upstream completion returned verbatim (JSON, or Server-Sent Events when streaming). Other upstream status codes, bodies, and content types are also forwarded unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "example": {
+                  "choices": [
+                    {
+                      "index": 0,
+                      "message": {
+                        "role": "assistant",
+                        "content": "The passage connects knowledge with the ability to act."
+                      },
+                      "finish_reason": "stop"
+                    }
+                  ],
+                  "usage": {
+                    "prompt_tokens": 20,
+                    "completion_tokens": 15,
+                    "total_tokens": 35
+                  }
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":15}}\n\ndata: [DONE]\n\n"
+              }
+            }
+          },
+          "400": {
+            "description": "Request body is not valid JSON or not a JSON object",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or blank device ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Chat endpoint requires POST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily request or token limit reached for the current UTC day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream network call failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Upstream status and response body forwarded verbatim."
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "tags": [
+          "Models"
+        ],
+        "operationId": "listModels",
+        "summary": "List the configured model",
+        "description": "No authentication required. Also available at /models.",
+        "responses": {
+          "200": {
+            "description": "The single model configured on this relay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "configured-model"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "operationId": "getHealth",
+        "summary": "Check relay health",
+        "description": "Confirms the HTTP server is responding; does not check upstream connectivity. No authentication required.",
+        "responses": {
+          "200": {
+            "description": "Server is responding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DeviceId": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Anonymous install ID, not an upstream API key. Enter the ID without the Bearer prefix."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable snake_case error code, for example invalid_payload, unauthorized, not_found, method_not_allowed, quota_exceeded, or upstream_failed."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable explanation."
+              }
+            }
+          }
+        },
+        "example": {
+          "error": {
+            "code": "quota_exceeded",
+            "message": "Daily free limit reached (50 requests). It resets at midnight UTC."
+          }
+        }
+      },
+      "ChatRequest": {
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Optional; overwritten by the relay."
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "content"
+              ],
+              "additionalProperties": true,
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "example": "user"
+                },
+                "content": {
+                  "description": "Text or OpenAI-compatible multimodal content parts.",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "stream": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, upstream Server-Sent Events (text/event-stream) are forwarded to the client as they arrive and usage is counted from the usage object in streamed data chunks after the stream completes."
+          }
+        }
+      }
+    }
+  }
+}
