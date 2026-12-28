@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "requiredFields": ["id", "name", "template"],
+    "trimmedFields": ["id", "name", "description", "author", "version", "scope", "trigger", "template", "price"],
+    "defaults": {
+      "description": "",
+      "author": null,
+      "version": "",
+      "scope": "book",
+      "trigger": "manual",
+      "price": null
+    },
+    "scopes": ["message", "conversation", "book"],
+    "triggers": ["manual", "on-save"],
+    "scopeRule": "message and conversation are accepted case-insensitively after trim; anything else becomes book",
+    "triggerRule": "on-save is accepted case-insensitively after trim; anything else becomes manual",
+    "manifestTemplateKey": "template",
+    "starterOutcome": "insight"
+  },
+  "starterSkills": [
+    {
+      "id": "starter.summary",
+      "name": "Summarise this book",
+      "description": "A short summary of the text you are reading.",
+      "author": "Lecturo",
+      "version": "1",
+      "scope": "book",
+      "trigger": "manual",
+      "template": "Summarise the following text in a few plain paragraphs. Say what it is about and what matters in it.\n\n{{book}}",
+      "price": null
+    },
+    {
+      "id": "starter.notes",
+      "name": "Study notes",
+      "description": "Turn the text into notes worth revising from.",
+      "author": "Lecturo",
+      "version": "1",
+      "scope": "book",
+      "trigger": "manual",
+      "template": "Turn the following text into study notes: short headed sections, then bullets of the points a reader should remember. Keep the author's meaning, drop the filler.\n\n{{book}}",
+      "price": null
+    },
+    {
+      "id": "starter.explain",
+      "name": "Explain the passage",
+      "description": "Explain a selected passage in plain language.",
+      "author": "Lecturo",
+      "version": "1",
+      "scope": "message",
+      "trigger": "manual",
+      "template": "Explain the following passage in plain language, assuming the reader is new to the subject. Then say why it matters in the text around it.\n\n{{excerpt}}",
+      "price": null
+    }
+  ],
+  "manifestCases": [
+    {
+      "name": "minimal manifest defaults to book/manual",
+      "input": {
+        "id": " starter.test ",
+        "name": " Test Skill ",
+        "template": " Do {{book}} "
+      },
+      "expected": {
+        "id": "starter.test",
+        "name": "Test Skill",
+        "description": "",
+        "author": null,
+        "version": "",
+        "scope": "book",
+        "trigger": "manual",
+        "template": "Do {{book}}",
+        "price": null
+      }
+    },
+    {
+      "name": "full manifest trims and normalizes",
+      "input": {
+        "id": "catalog.skill",
+        "name": "Deep Notes",
+        "description": " Notes with depth ",
+        "author": " Ada ",
+        "version": " 2 ",
+        "scope": " Message ",
+        "trigger": " ON-SAVE ",
+        "template": " Explain {{excerpt}} ",
+        "price": " 99 "
+      },
+      "expected": {
+        "id": "catalog.skill",
+        "name": "Deep Notes",
+        "description": "Notes with depth",
+        "author": "Ada",
+        "version": "2",
+        "scope": "message",
+        "trigger": "on-save",
+        "template": "Explain {{excerpt}}",
+        "price": "99"
+      }
+    },
+    {
+      "name": "conversation scope is preserved",
+      "input": {
+        "id": "starter.convo",
+        "name": "Convo",
+        "scope": "Conversation",
+        "trigger": "manual",
+        "template": "Use {{book}}"
+      },
+      "expected": {
+        "id": "starter.convo",
+        "name": "Convo",
+        "description": "",
+        "author": null,
+        "version": "",
+        "scope": "conversation",
+        "trigger": "manual",
+        "template": "Use {{book}}",
+        "price": null
+      }
+    },
+    {
+      "name": "unknown scope and trigger default",
+      "input": {
+        "id": "x",
+        "name": "X",
+        "scope": "chapter",
+        "trigger": "auto",
+        "template": "Do it"
+      },
+      "expected": {
+        "id": "x",
+        "name": "X",
+        "description": "",
+        "author": null,
+        "version": "",
+        "scope": "book",
+        "trigger": "manual",
+        "template": "Do it",
+        "price": null
+      }
+    },
+    {
+      "name": "free price preserved",
+      "input": {
+        "id": "free.skill",
+        "name": "Free",
+        "template": "Hi",
+        "price": "free"
+      },
+      "expected": {
+        "id": "free.skill",
+        "name": "Free",
+        "description": "",
+        "author": null,
+        "version": "",
+        "scope": "book",
+        "trigger": "manual",
+        "template": "Hi",
+        "price": "free"
+      }
+    },
+    {
+      "name": "blank template rejected",
+      "input": {"id": "x", "name": "X", "template": "   "},
+      "expected": null
+    },
+    {
+      "name": "blank id rejected",
+      "input": {"id": "   ", "name": "X", "template": "Hi"},
+      "expected": null
+    },
+    {
+      "name": "blank name rejected",
+      "input": {"id": "x", "name": "   ", "template": "Hi"},
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "reservedOutput": 4000,
+    "safety": 0.85,
+    "minBudget": 2000,
+    "maxBudget": 32000,
+    "defaultBudget": 8000,
+    "match": "lowercase substring against modelWindows in listed order, first match wins",
+    "formula": "clamp(floor((window - reservedOutput) * safety), minBudget, maxBudget); unknown model returns defaultBudget",
+    "override": "a positive override wins outright; absent, null, zero or negative overrides are ignored"
+  },
+  "modelWindows": [
+    {"pattern": "moonshot-v1-128k", "window": 128000},
+    {"pattern": "moonshot-v1-32k", "window": 32000},
+    {"pattern": "moonshot-v1-8k", "window": 8000},
+    {"pattern": "moonshot", "window": 8000},
+    {"pattern": "gpt-4.1", "window": 1000000},
+    {"pattern": "gpt-4o", "window": 128000},
+    {"pattern": "o3", "window": 200000},
+    {"pattern": "o4", "window": 200000},
+    {"pattern": "claude", "window": 200000},
+    {"pattern": "deepseek", "window": 64000},
+    {"pattern": "gemini", "window": 1000000}
+  ],
+  "cases": [
+    {"name": "gpt-4o capped", "model": "gpt-4o", "override": null, "window": 128000, "budget": 32000},
+    {"name": "gpt-4.1 large window capped", "model": "gpt-4.1-mini", "override": null, "window": 1000000, "budget": 32000},
+    {"name": "claude sonnet 4", "model": "claude-sonnet-4-5", "override": null, "window": 200000, "budget": 32000},
+    {"name": "deepseek", "model": "deepseek-chat", "override": null, "window": 64000, "budget": 32000},
+    {"name": "gemini", "model": "gemini-2.5-pro", "override": null, "window": 1000000, "budget": 32000},
+    {"name": "moonshot 8k", "model": "moonshot-v1-8k", "override": null, "window": 8000, "budget": 3400},
+    {"name": "moonshot 32k", "model": "moonshot-v1-32k", "override": null, "window": 32000, "budget": 23800},
+    {"name": "moonshot 128k capped", "model": "moonshot-v1-128k", "override": null, "window": 128000, "budget": 32000},
+    {"name": "bare moonshot", "model": "moonshot-v1-8k-vision-preview", "override": null, "window": 8000, "budget": 3400},
+    {"name": "o3", "model": "o3-mini", "override": null, "window": 200000, "budget": 32000},
+    {"name": "o4", "model": "o4-mini", "override": null, "window": 200000, "budget": 32000},
+    {"name": "case insensitive", "model": "GPT-4O-MINI", "override": null, "window": 128000, "budget": 32000},
+    {"name": "unknown model", "model": "unknown-model", "override": null, "window": null, "budget": 8000},
+    {"name": "empty model", "model": "", "override": null, "window": null, "budget": 8000},
+    {"name": "positive override wins", "model": "gpt-4o", "override": 12000, "window": 128000, "budget": 12000},
+    {"name": "override on unknown model", "model": "unknown-model", "override": 3000, "window": null, "budget": 3000},
+    {"name": "zero override ignored", "model": "gpt-4o", "override": 0, "window": 128000, "budget": 32000},
+    {"name": "negative override ignored", "model": "unknown-model", "override": -5, "window": null, "budget": 8000}
+  ]
+}

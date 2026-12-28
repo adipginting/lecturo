@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "untitled": "New conversation",
+    "maxLength": 60,
+    "fromMessageLength": 40,
+    "normalize": "collapse runs of whitespace to one space, trim ends, bound to maxLength Unicode scalar values, trim trailing whitespace, null when empty",
+    "fromMessage": "same rule bounded to fromMessageLength"
+  },
+  "cases": [
+    {
+      "name": "keeps words loses layout",
+      "input": "  Burke\n\non\tlegitimacy  ",
+      "normalize": "Burke on legitimacy",
+      "fromMessage": "Burke on legitimacy"
+    },
+    {
+      "name": "empty input",
+      "input": "",
+      "normalize": null,
+      "fromMessage": null
+    },
+    {
+      "name": "blank input",
+      "input": "   \n\t ",
+      "normalize": null,
+      "fromMessage": null
+    },
+    {
+      "name": "long typed name cut to sixty",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "normalize": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "fromMessage": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "word boundary trim after cut",
+      "input": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+      "normalize": "word word word word word word word word word word word word",
+      "fromMessage": "word word word word word word word word"
+    },
+    {
+      "name": "emoji kept when it fits in first message limit",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail",
+      "normalize": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail",
+      "fromMessage": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+    },
+    {
+      "name": "emoji kept at normalized limit",
+      "input": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀tail",
+      "normalize": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀",
+      "fromMessage": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "name": "short emoji name",
+      "input": "  hi 😀 there  ",
+      "normalize": "hi 😀 there",
+      "fromMessage": "hi 😀 there"
+    },
+    {
+      "name": "truncated trailing space removed",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bcdef",
+      "normalize": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bcdef",
+      "fromMessage": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "multiline whitespace collapsed",
+      "input": "Hello   world\nsecond line",
+      "normalize": "Hello world second line",
+      "fromMessage": "Hello world second line"
+    },
+    {
+      "name": "leading spaces collapsed and bounded",
+      "input": "  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a  a",
+      "normalize": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a",
+      "fromMessage": "a a a a a a a a a a a a a a a a a a a a"
+    }
+  ]
+}

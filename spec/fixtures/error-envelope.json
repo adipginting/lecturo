@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "shape": {
+    "error": {
+      "code": "string",
+      "message": "string"
+    }
+  },
+  "requiredFields": ["code", "message"],
+  "rules": {
+    "json": "every non-2xx JSON error response has an error object containing both code and message",
+    "codes": "codes are snake_case stable identifiers; messages are human-readable"
+  },
+  "examples": [
+    {
+      "name": "bad request",
+      "status": 400,
+      "body": {"error": {"code": "invalid_payload", "message": "The request body is not valid."}}
+    },
+    {
+      "name": "unauthenticated",
+      "status": 401,
+      "body": {"error": {"code": "unauthorized", "message": "Sign in to continue."}}
+    },
+    {
+      "name": "not found",
+      "status": 404,
+      "body": {"error": {"code": "not_found", "message": "Not found."}}
+    },
+    {
+      "name": "quota exceeded",
+      "status": 429,
+      "body": {"error": {"code": "quota_exceeded", "message": "Daily free limit reached."}}
+    },
+    {
+      "name": "upstream failed",
+      "status": 502,
+      "body": {"error": {"code": "upstream_failed", "message": "The upstream service failed."}}
+    }
+  ]
+}

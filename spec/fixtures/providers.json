@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "defaultProvider": "deepseek",
+    "order": "providerOrder is the canonical picker order",
+    "lecturoBaseUrl": "null means the Lecturo Cloud relay URL is supplied by deployment configuration or user settings"
+  },
+  "defaultProvider": "deepseek",
+  "providerOrder": ["openai", "kimi", "openrouter", "deepseek", "anthropic", "lecturo", "copilot"],
+  "providers": [
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "defaultBaseUrl": "https://api.openai.com/v1",
+      "defaultModel": "gpt-4o-mini",
+      "requiresKey": true,
+      "supported": true,
+      "anthropic": false
+    },
+    {
+      "id": "kimi",
+      "label": "Kimi",
+      "defaultBaseUrl": "https://api.moonshot.ai/v1",
+      "defaultModel": "moonshot-v1-8k",
+      "requiresKey": true,
+      "supported": true,
+      "anthropic": false
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "defaultBaseUrl": "https://openrouter.ai/api/v1",
+      "defaultModel": "openai/gpt-4o-mini",
+      "requiresKey": true,
+      "supported": true,
+      "anthropic": false
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "defaultBaseUrl": "https://api.deepseek.com",
+      "defaultModel": "deepseek-chat",
+      "requiresKey": true,
+      "supported": true,
+      "anthropic": false
+    },
+    {
+      "id": "anthropic",
+      "label": "Anthropic Claude",
+      "defaultBaseUrl": "https://api.anthropic.com",
+      "defaultModel": "claude-sonnet-4-5",
+      "requiresKey": true,
+      "supported": true,
+      "anthropic": true
+    },
+    {
+      "id": "lecturo",
+      "label": "Lecturo Cloud",
+      "defaultBaseUrl": null,
+      "defaultModel": "lecturo-cloud",
+      "requiresKey": false,
+      "supported": true,
+      "anthropic": false
+    },
+    {
+      "id": "copilot",
+      "label": "GitHub Copilot",
+      "defaultBaseUrl": "",
+      "defaultModel": "",
+      "requiresKey": false,
+      "supported": false,
+      "anthropic": false
+    }
+  ]
+}

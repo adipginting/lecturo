@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "standard": "RFC 9562 version 7",
+    "layout": "48-bit big-endian Unix millisecond timestamp in bytes 0..5; version nibble 7 in byte 6; RFC variant 10xx in byte 8; random bytes elsewhere",
+    "format": "lowercase hyphenated 8-4-4-4-12",
+    "ordering": "UUIDv7 strings sort lexicographically by timestamp"
+  },
+  "generatorCases": [
+    {
+      "name": "epoch zero",
+      "unixMillis": 0,
+      "random10Hex": "00000000000000000000",
+      "expected": "00000000-0000-7000-8000-000000000000"
+    },
+    {
+      "name": "year 2023 sample",
+      "unixMillis": 1700000000000,
+      "random10Hex": "00112233445566778899",
+      "expected": "018bcfe5-6800-7011-a233-445566778899"
+    },
+    {
+      "name": "new year 2025 sample",
+      "unixMillis": 1735689600000,
+      "random10Hex": "ffeeddccbbaa99887766",
+      "expected": "01941f29-7c00-7fee-9dcc-bbaa99887766"
+    }
+  ],
+  "validPattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+}

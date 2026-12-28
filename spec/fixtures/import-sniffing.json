@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "pdf": "starts with the ASCII bytes %PDF-",
+    "zip": "starts with a ZIP local-file (PK\\x03\\x04), empty-archive (PK\\x05\\x06), or spanned (PK\\x07\\x08) header",
+    "epub": "is a ZIP containing either a mimetype entry whose contents start with application/epub+zip, or a META-INF/container.xml entry",
+    "headerOnly": "a header probe can prove pdf, or identify a ZIP container, but it cannot confirm EPUB without reading the archive entries",
+    "webPage": "after trimming optional UTF-8 BOM and whitespace, the lowercase header starts with <!doctype html, <html, or <?xml and contains <html"
+  },
+  "headerCases": [
+    {"name": "pdf", "bytesHex": "255044462d312e37", "sniff": "pdf", "webPage": false},
+    {"name": "zip local header", "bytesHex": "504b0304", "sniff": "zip", "webPage": false},
+    {"name": "zip empty archive", "bytesHex": "504b0506", "sniff": "zip", "webPage": false},
+    {"name": "zip spanned", "bytesHex": "504b0708", "sniff": "zip", "webPage": false},
+    {"name": "doctype download page", "bytesHex": "3c21446f63747970652068746d6c3e", "sniff": null, "webPage": true},
+    {"name": "html tag", "bytesHex": "3c68746d6c3e", "sniff": null, "webPage": true},
+    {"name": "xml with html", "bytesHex": "3c3f786d6c2076657273696f6e3d22312e30223f3e3c68746d6c3e", "sniff": null, "webPage": true},
+    {"name": "plain text", "bytesHex": "68656c6c6f", "sniff": null, "webPage": false}
+  ],
+  "fileCases": [
+    {"path": "files/sample.pdf", "format": "pdf"},
+    {"path": "files/minimal.epub", "format": "epub"},
+    {"path": "files/container-only.epub", "format": "epub"},
+    {"path": "files/not-epub.zip", "format": null},
+    {"path": "files/not-a-book.txt", "format": null}
+  ]
+}

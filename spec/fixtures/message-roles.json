@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "roles": ["user", "assistant"],
+  "compactSummary": {
+    "role": "assistant",
+    "isSummary": true,
+    "superseded": false
+  },
+  "supersededMessage": {
+    "superseded": true
+  },
+  "providerRoles": {
+    "user": "user",
+    "assistant": "assistant",
+    "summary": "assistant"
+  },
+  "rules": {
+    "summaryIsFlag": "a compaction summary is an assistant message with isSummary true, never a third stored role",
+    "superseded": "messages folded into a summary have superseded true and are never sent to the provider",
+    "active": "a message is active iff superseded is false"
+  }
+}

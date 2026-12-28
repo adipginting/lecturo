@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "match": "trim and lowercase the model id; prefixes are matched with startsWith",
+    "openaiPrefixes": ["gpt-4o", "gpt-4.1", "gpt-5"],
+    "anthropicPrefixes": ["claude-3", "claude-sonnet-4", "claude-opus-4"],
+    "kimiPrefixes": ["kimi-k2"],
+    "kimiMoonshotRule": "model starts with moonshot-v1- and contains the substring vision",
+    "openrouter": "strip everything through the first slash, then apply the openai, anthropic, and kimi rules to the remainder",
+    "lecturo": "always vision-capable, regardless of model id",
+    "unknown": "false",
+    "overrideKey": "{provider}/{model}",
+    "override": "a stored override for the exact provider/model key wins in both directions"
+  },
+  "cases": [
+    {"name": "openai gpt-4o", "provider": "openai", "model": "gpt-4o", "overrides": {}, "expected": true},
+    {"name": "openai gpt-4o-mini", "provider": "openai", "model": "gpt-4o-mini", "overrides": {}, "expected": true},
+    {"name": "openai gpt-4.1-nano", "provider": "openai", "model": "gpt-4.1-nano", "overrides": {}, "expected": true},
+    {"name": "openai gpt-5-turbo", "provider": "openai", "model": "gpt-5-turbo", "overrides": {}, "expected": true},
+    {"name": "openai gpt-3.5 text only", "provider": "openai", "model": "gpt-3.5-turbo", "overrides": {}, "expected": false},
+    {"name": "openai embedding", "provider": "openai", "model": "text-embedding-3-large", "overrides": {}, "expected": false},
+    {"name": "openai empty model", "provider": "openai", "model": "", "overrides": {}, "expected": false},
+    {"name": "openai case and trim", "provider": "openai", "model": " GPT-4o-MINI ", "overrides": {}, "expected": true},
+    {"name": "anthropic claude 3", "provider": "anthropic", "model": "claude-3-haiku-20240307", "overrides": {}, "expected": true},
+    {"name": "anthropic claude 3.5", "provider": "anthropic", "model": "claude-3-5-sonnet-20241022", "overrides": {}, "expected": true},
+    {"name": "anthropic claude sonnet 4", "provider": "anthropic", "model": "claude-sonnet-4-5", "overrides": {}, "expected": true},
+    {"name": "anthropic claude opus 4", "provider": "anthropic", "model": "claude-opus-4-1", "overrides": {}, "expected": true},
+    {"name": "anthropic claude 2", "provider": "anthropic", "model": "claude-2.1", "overrides": {}, "expected": false},
+    {"name": "openrouter openai", "provider": "openrouter", "model": "openai/gpt-4o", "overrides": {}, "expected": true},
+    {"name": "openrouter anthropic", "provider": "openrouter", "model": "anthropic/claude-sonnet-4-5", "overrides": {}, "expected": true},
+    {"name": "openrouter kimi", "provider": "openrouter", "model": "moonshotai/kimi-k2", "overrides": {}, "expected": true},
+    {"name": "openrouter deepseek", "provider": "openrouter", "model": "deepseek/deepseek-chat", "overrides": {}, "expected": false},
+    {"name": "openrouter llama", "provider": "openrouter", "model": "meta-llama/llama-3-8b", "overrides": {}, "expected": false},
+    {"name": "openrouter gemini", "provider": "openrouter", "model": "google/gemini-2.5-pro", "overrides": {}, "expected": false},
+    {"name": "kimi k2", "provider": "kimi", "model": "kimi-k2-0711-preview", "overrides": {}, "expected": true},
+    {"name": "kimi moonshot vision preview", "provider": "kimi", "model": "moonshot-v1-8k-vision-preview", "overrides": {}, "expected": true},
+    {"name": "kimi moonshot vision", "provider": "kimi", "model": "moonshot-v1-128k-vision", "overrides": {}, "expected": true},
+    {"name": "kimi text only", "provider": "kimi", "model": "moonshot-v1-8k", "overrides": {}, "expected": false},
+    {"name": "deepseek chat", "provider": "deepseek", "model": "deepseek-chat", "overrides": {}, "expected": false},
+    {"name": "deepseek reasoner", "provider": "deepseek", "model": "deepseek-reasoner", "overrides": {}, "expected": false},
+    {"name": "copilot stubbed", "provider": "copilot", "model": "gpt-4o", "overrides": {}, "expected": false},
+    {"name": "unknown provider", "provider": "other", "model": "gpt-4o", "overrides": {}, "expected": false},
+    {"name": "lecturo model", "provider": "lecturo", "model": "lecturo-cloud", "overrides": {}, "expected": true},
+    {"name": "lecturo empty model", "provider": "lecturo", "model": "", "overrides": {}, "expected": true},
+    {
+      "name": "override true overrides false default",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "overrides": {"deepseek/deepseek-chat": true},
+      "expected": true
+    },
+    {
+      "name": "override false overrides true default",
+      "provider": "openai",
+      "model": "gpt-4o",
+      "overrides": {"openai/gpt-4o": false},
+      "expected": false
+    },
+    {
+      "name": "unrelated override does not leak",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "overrides": {"openai/gpt-4o": false},
+      "expected": true
+    }
+  ]
+}
