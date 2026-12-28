@@ -1,4 +1,7 @@
-# --- Gradle / Kotlin / Android (lecturo-android, lecturo-relay) ---
+# --- Rust workspace ---
+/target/
+
+# --- Gradle / Kotlin / Android (lecturo-android) ---
 .gradle/
 build/
 !gradle/wrapper/gradle-wrapper.jar
@@ -17,22 +20,19 @@ obj/
 *.user
 *.suo
 
-# --- Node / Angular / pnpm (lecturo-web/web) ---
+# --- Node / pnpm (lecturo-web/web) ---
 node_modules/
 dist/
-.angular/
+build/
+.react-router/
+.pnpm-store/
 .npm/
 *.tsbuildinfo
-
-# --- Go (lecturo-web/server) ---
-/server/bin/
-/server/tmp/
-/server/internal/infrastructure/webui/dist/*
-!/server/internal/infrastructure/webui/dist/.gitkeep
 
 # --- Environment ---
 .env
 .env.*
+!.env.example
 
 # --- Logs ---
 *.log
