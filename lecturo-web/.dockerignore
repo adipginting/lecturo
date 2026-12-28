@@ -1,10 +1,11 @@
-# Host build output: the image builds these from source.
+# Host build output and local services: the image installs dependencies and
+# builds from source.
 web/node_modules
+web/build
 web/dist
-web/.angular
-server/bin
-server/tmp
-server/internal/infrastructure/webui/dist
+web/.react-router
+web/.env
+web/.env.*
 .git
 **/*.log
 .DS_Store

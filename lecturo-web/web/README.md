@@ -1,59 +1,83 @@
-# LecturoWeb
+# Lecturo Web client
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.8.
+The responsive web client, built with **React Router v8** in framework mode,
+**React 19.3**, TypeScript, Vite, Radix primitives, and the original Lecturo
+SCSS design tokens. The app is **fullstack**: the Node server renders the UI
+(hybrid SSR) and serves `/api/v1/*` in-process from `src/server/`.
 
-## Development server
+## Requirements
 
-To start a local development server, run:
+- Node 24 LTS (`engines.node >= 24`)
+- pnpm 12.4.2 (pinned through `packageManager`; `corepack enable` activates it)
+- Postgres 18 for the API (optional for `/health` and `/login`; see
+  [`src/server/README.md`](src/server/README.md) for the environment table)
 
-```bash
-ng serve
+## Commands
+
+```sh
+pnpm install
+pnpm dev          # http://localhost:5173; SSR + API in-process
+pnpm build        # build/client + build/server/index.js + build/server.mjs
+pnpm start        # node build/server.mjs (LECTURO_ADDR, default :8787)
+pnpm test         # Vitest; Postgres integration suites need TEST_DATABASE_URL
+pnpm typecheck    # react-router typegen && tsc --noEmit
+pnpm format:check # Prettier for src plus the build/test configs
+pnpm api:types    # regenerate src/core/api-schema.d.ts from ../api/openapi.yaml
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+`pnpm dev` needs no separate API process or Vite proxy. Point it at the local
+services from `../docker-compose.yaml` (Postgres on `:55433`, SeaweedFS S3 on
+`:8333`):
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
+```sh
+export DATABASE_URL="postgres://postgres:postgres@localhost:55433/lecturo?sslmode=disable"
+export LECTURO_COOKIE_SECURE=false        # plain HTTP; default is true
+pnpm dev
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Without `DATABASE_URL`, `/health` and the SSR pages still work and the auth
+routes return 503. Blob uploads need `BLOB_ENDPOINT` (and credentials) set.
 
-```bash
-ng generate --help
+Integration tests run against a throwaway Postgres 18; when
+`TEST_DATABASE_URL` is set Vitest runs test files sequentially because they
+share the database:
+
+```sh
+docker run --rm -d --name lecturo-test-pg \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=lecturo \
+  -p 55491:5432 postgres:18
+TEST_DATABASE_URL="postgres://postgres:postgres@localhost:55491/lecturo?sslmode=disable" \
+  pnpm test
 ```
 
-## Building
+## Where things live
 
-To build the project run:
+- `src/root.tsx`, `src/routes.ts`, `src/routes/` — React Router framework
+  conventions; `appDirectory` is `src`. `src/routes/api.ts` is the dev resource
+  route that hands `/api/*` and `/health` to the in-process handler.
+- `src/server/` — the TypeScript server: router and route modules
+  (`api/`), identity/sessions, documents, prompts, provider/LLM/chat, images,
+  servers, remote libraries, skills, embedded migrations, blob store, and the
+  production Node entry `server.ts` (bundled to `build/server.mjs`). See
+  [`src/server/README.md`](src/server/README.md).
+- `src/domain/` — pure TypeScript shared domain rules (context budget,
+  conversation titles, providers, vision, skills, message roles, UUIDv7, import
+  sniffing, error envelope), no framework or transport imports. Its tests load
+  the canonical fixtures from the repository-root `spec/fixtures/`.
+- `src/core/` — typed OpenAPI client (`api.ts`, generated `api-schema.d.ts`),
+  SSE parsing, session store, auth guard, i18n, window classes, math/KaTeX, and
+  safe browser storage.
+- `src/screens/` — login, library, reader, chats, settings.
+- `src/components/chat-panel/` — streaming chat panel (optimistic user turn,
+  SSE, prompt chips, KaTeX rendering).
+- `src/shell/` — responsive shell: compact bottom navigation, medium rail,
+  expanded rail with provider card. Protected screens guard in `clientLoader`.
+- `src/styles/tokens.scss` + `src/styles.scss` — the Penpot-derived design
+  tokens and shared visual primitives. Radix replaces Angular Material for
+  dialogs, tabs, and radio groups; no Tailwind/MUI/shadcn is used.
+- `public/` — PWA manifest, icons, and the app-shell service worker (`sw.js`).
 
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+`../api/openapi.yaml` is the HTTP contract; keys never leave the server.
+`../Dockerfile` builds the production Node image (builder runs `pnpm build`,
+runtime installs production dependencies and starts `node build/server.mjs`).
+`cd .. && make build|test|lint|run` wraps the same commands.

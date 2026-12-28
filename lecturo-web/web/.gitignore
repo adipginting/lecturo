@@ -1,10 +1,7 @@
-# See https://docs.github.com/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
-
 # Compiled output
+/build
 /dist
-/tmp
-/out-tsc
-/bazel-out
+/.react-router
 
 # Node
 /node_modules
@@ -19,24 +16,12 @@ yarn-error.log
 *.launch
 .settings/
 *.sublime-workspace
-
-# Visual Studio Code
 .vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
 !.vscode/extensions.json
-!.vscode/mcp.json
 .history/*
 
-# Miscellaneous
-/.angular/cache
-.sass-cache/
-/connect.lock
+# Test output
 /coverage
-/libpeerconnection.log
-testem.log
-/typings
 __screenshots__/
 
 # System files

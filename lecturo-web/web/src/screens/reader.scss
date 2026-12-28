@@ -1,0 +1,229 @@
+.reader {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.reader__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.reader__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--l-outline-variant);
+}
+
+.reader__titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reader__title {
+  overflow: hidden;
+  font-size: var(--l-body-size);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader__sub {
+  font-size: var(--l-meta-size);
+  color: var(--l-on-surface-variant);
+}
+
+.reader__actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.reader__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.reading {
+  max-width: var(--l-reading-measure-expanded);
+  margin: 0 auto;
+  padding: 32px 24px;
+  font-family: var(--l-font-reading);
+  font-size: var(--l-reading-size);
+  line-height: var(--l-reading-lh);
+}
+
+.reading__heading {
+  margin: 0 0 24px;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.reading__p {
+  margin: 0 0 24px;
+}
+
+.reader__footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 0 0 auto;
+  padding: 16px 24px;
+  border-top: 1px solid var(--l-outline-variant);
+}
+
+.reader__footer .btn:disabled {
+  color: var(--l-outline);
+  cursor: default;
+}
+
+.reader__contents {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.reader__contents .ms {
+  font-size: 20px;
+}
+
+/* ---- rendered documents ---- */
+.pdf-host {
+  position: relative;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 16px 0 32px;
+}
+
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.epub-host {
+  width: 100%;
+  min-height: 70vh;
+}
+
+/* ---- screenshot crop ---- */
+.crop-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 24px;
+  background: var(--l-surface-high);
+  font-size: var(--l-body-sm-size);
+}
+
+.crop-bar .btn {
+  padding: 8px 16px;
+}
+
+.crop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgb(0 0 0 / 8%);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.crop-rect {
+  position: absolute;
+  border: 2px solid var(--l-primary);
+  background: rgb(208 188 255 / 25%);
+  pointer-events: none;
+}
+
+/* ---- chat surface across breakpoints ---- */
+.reader__chat {
+  background: var(--l-surface);
+}
+
+/* medium: right overlay drawer (Radix dialog) */
+.reader-chat-dialog {
+  display: flex;
+  flex-direction: column;
+}
+
+.reader-chat-dialog[data-window='medium'] {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 360px;
+  border-left: 1px solid var(--l-outline-variant);
+}
+
+/* compact: bottom sheet (Radix dialog) */
+.reader-chat-dialog[data-window='compact'] {
+  inset: auto 0 0 0;
+  height: 74%;
+  overflow: hidden;
+  border-radius: var(--l-radius-sheet) var(--l-radius-sheet) 0 0;
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 12%);
+}
+
+/* expanded: docked column */
+.reader[data-window='expanded'].reader--chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--l-chat-panel);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.reader[data-window='expanded'] .reader__chat {
+  border-left: 1px solid var(--l-outline-variant);
+}
+
+/* ---- table of contents ---- */
+.contents-dialog {
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(70vh, 640px);
+  padding: 24px;
+  border-radius: var(--l-radius-card);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 24%);
+  transform: translate(-50%, -50%);
+}
+
+.toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.toc-item {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--l-radius-small);
+  background: transparent;
+  color: var(--l-on-surface);
+  font-family: inherit;
+  font-size: var(--l-body-size);
+  text-align: left;
+  cursor: pointer;
+}
+
+.toc-item:hover {
+  background: var(--l-surface-container);
+}

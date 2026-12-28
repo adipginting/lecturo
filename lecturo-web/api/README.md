@@ -1,10 +1,11 @@
 # Lecturo Web API contract
 
-`openapi.yaml` is the source of truth for the Go backend and the generated
-Angular client. Lint it from the repo root:
+`openapi.yaml` is the source of truth for the HTTP API served by the TypeScript
+server (`../web/src/server`) and for the generated TypeScript client types
+(`../web/src/core/api-schema.d.ts`). Lint it from the repo root:
 
 ```sh
-npx -y @redocly/cli@latest lint api/openapi.yaml     # config lives in ../redocly.yaml
+npx -y @redocly/cli@latest lint --config lecturo-web/redocly.yaml lecturo-web/api/openapi.yaml
 ```
 
 Conventions baked into the contract:

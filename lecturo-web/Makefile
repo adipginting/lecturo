@@ -1,38 +1,52 @@
-# Lecturo Web — build and run.
+# Lecturo Web — build, test and run the fullstack React Router app.
 #
-# `make` / `make all` builds the single deployable: the Angular app is compiled
-# and embedded into the Go binary. `make run` starts it against local services.
+# `make build` produces one deployable Node app: React Router's hybrid SSR
+# bundle (`web/build/client` + `web/build/server`) and the production entry
+# `web/build/server.mjs`. The API is served in-process, so there is no separate
+# server to build or run.
 
 WEB_DIR := web
-EMBED_DIR := server/internal/infrastructure/webui/dist
+PRETTIER_FILES := "src/**/*.{ts,tsx,scss}" vite.config.ts vitest.config.ts react-router.config.ts public/sw.js
 
-.PHONY: all web server run test lint check clean
+.PHONY: all install dev build start run test typecheck lint format check clean
 
-all: web server
+all: build
 
-## Build the Angular app and copy it into the embed directory.
-web:
-	cd $(WEB_DIR) && pnpm install && pnpm build
-	rm -rf $(EMBED_DIR)
-	mkdir -p $(EMBED_DIR)
-	cp -r $(WEB_DIR)/dist/lecturo-web/browser/. $(EMBED_DIR)/
+## Install dependencies (frozen lockfile; needs Node 24 + pnpm 12.4.2).
+install:
+	cd $(WEB_DIR) && pnpm install --frozen-lockfile
 
-## Build the Go binary (requires `make web` first for a real UI).
-server:
-	cd server && go build ./...
+## Hybrid SSR development server on http://localhost:5173 (API in-process).
+dev:
+	cd $(WEB_DIR) && pnpm dev
 
-## Run the API + embedded UI. Needs Postgres + an S3-compatible blob store:
-##   docker compose up -d
-run:
-	cd server && go run .
+## Build the client, SSR server and Node entry into web/build.
+build:
+	cd $(WEB_DIR) && pnpm install --frozen-lockfile && pnpm build
 
-## All tests, including the integration ones when the services are up.
+## Start the production server on LECTURO_ADDR (default :8787). Needs a built
+## app, Postgres and, for uploads, an S3-compatible blob store:
+##   docker compose up -d && make build && make run
+start:
+	cd $(WEB_DIR) && pnpm start
+
+run: start
+
+## Unit tests, plus the Postgres integration tests when TEST_DATABASE_URL is set.
 test:
-	cd server && go test ./...
+	cd $(WEB_DIR) && pnpm test
 
+typecheck:
+	cd $(WEB_DIR) && pnpm typecheck
+
+## Prettier check + TypeScript check (the CI web job).
 lint:
-	cd server && gofmt -l . && go vet ./...
-	cd $(WEB_DIR) && pnpm exec prettier --check "src/**/*.{ts,html,scss}"
+	cd $(WEB_DIR) && pnpm exec prettier --check $(PRETTIER_FILES) && pnpm typecheck
+
+format:
+	cd $(WEB_DIR) && pnpm exec prettier --write $(PRETTIER_FILES)
+
+check: lint test build
 
 clean:
-	rm -rf $(WEB_DIR)/dist $(EMBED_DIR)
+	rm -rf $(WEB_DIR)/build $(WEB_DIR)/.react-router $(WEB_DIR)/dist

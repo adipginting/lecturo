@@ -8,7 +8,8 @@
 #   BLOB_ENDPOINT="localhost:8333" \
 #   BLOB_ACCESS_KEY="any" BLOB_SECRET_KEY="any" \
 #   BLOB_BUCKET="lecturo" BLOB_REGION="us-east-1" \
-#   go run ./server
+#   LECTURO_COOKIE_SECURE=false \
+#   pnpm dev            # in lecturo-web/web
 #
 # In production the same BlobStore speaks to Cloudflare R2
 # (BLOB_ENDPOINT="<accountid>.r2.cloudflarestorage.com", BLOB_REGION="auto",

@@ -3,7 +3,7 @@ info:
   title: Lecturo Web API
   version: 0.1.0
   description: |
-    The Go backend for the Lecturo responsive web client.
+    The HTTP API served by the TypeScript server of the fullstack Lecturo web client.
 
     Design decisions (settled):
     - REST/JSON, SSE for streaming completions.
@@ -928,7 +928,7 @@ components:
         id: { type: string }
         skillId: { type: string }
         skillName: { type: string }
-        documentId: { type: string, nullable: true }
+        documentId: { type: [string, 'null'] }
         status: { type: string }
         result: { type: string }
         error: { type: string }

@@ -1,18 +1,11 @@
-# Node / Angular
+# Node
 /web/node_modules/
 /web/dist/
-/web/.angular/
+/web/build/
+/web/.react-router/
 *.log
-
-# Go
-/server/bin/
-/server/tmp/
 
 # Editors / OS
 .DS_Store
 .idea/
 .vscode/
-
-# Embedded web UI: built by `make web`; only the directory marker is tracked.
-/server/internal/infrastructure/webui/dist/*
-!/server/internal/infrastructure/webui/dist/.gitkeep
