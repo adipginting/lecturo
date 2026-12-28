@@ -1,8 +1,7 @@
 name: Deploy
 
-# Runs after CI succeeds on main: builds both images, pushes them to Docker Hub,
-# then rolls them out to the k3s cluster. `workflow_run` waits for the whole CI
-# workflow, including its path-filtered jobs.
+# Runs after CI succeeds on main: builds and pushes both images to Docker Hub,
+# then pulls and rolls them out on the VPS via deploy/vps/deploy.sh.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -18,7 +17,7 @@ permissions:
 
 jobs:
   deploy:
-    name: build, push, roll out
+    name: build, push, deploy to VPS
     # Only a push-triggered CI run on main deploys; not a PR run.
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
@@ -63,70 +62,41 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/lecturo-relay:${{ steps.tag.outputs.value }}
             ${{ secrets.DOCKERHUB_USERNAME }}/lecturo-relay:latest
 
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.32.0
-
-      - name: Install kustomize
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh | bash
-          sudo install kustomize /usr/local/bin/kustomize
-
-      - name: Configure kubeconfig
-        run: |
-          mkdir -p "$HOME/.kube"
-          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > "$HOME/.kube/config"
-          chmod 600 "$HOME/.kube/config"
-
-      - name: Apply the namespace and secrets
+      - name: Deploy on the VPS over SSH
         env:
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          BLOB_ACCESS_KEY: ${{ secrets.BLOB_ACCESS_KEY }}
-          BLOB_SECRET_KEY: ${{ secrets.BLOB_SECRET_KEY }}
-          LECTURO_ENCRYPTION_KEY: ${{ secrets.LECTURO_ENCRYPTION_KEY }}
-          UPSTREAM_BASE_URL: ${{ secrets.UPSTREAM_BASE_URL }}
-          UPSTREAM_API_KEY: ${{ secrets.UPSTREAM_API_KEY }}
-          UPSTREAM_MODEL: ${{ secrets.UPSTREAM_MODEL }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          TAG: ${{ steps.tag.outputs.value }}
         run: |
           set -euo pipefail
-          kubectl apply -f deploy/k3s/base/namespace.yaml
+          : "${VPS_HOST:?set the VPS_HOST repository secret}"
+          : "${VPS_USER:?set the VPS_USER repository secret}"
+          : "${VPS_SSH_KEY:?set the VPS_SSH_KEY repository secret}"
 
-          kubectl -n lecturo create secret generic lecturo-postgres \
-            --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
-            --from-literal=DATABASE_URL="postgres://lecturo:${POSTGRES_PASSWORD}@postgres:5432/lecturo?sslmode=disable" \
-            --dry-run=client -o yaml | kubectl apply -f -
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
 
-          kubectl -n lecturo create secret generic lecturo-web-secrets \
-            --from-literal=BLOB_ACCESS_KEY="$BLOB_ACCESS_KEY" \
-            --from-literal=BLOB_SECRET_KEY="$BLOB_SECRET_KEY" \
-            --from-literal=LECTURO_ENCRYPTION_KEY="$LECTURO_ENCRYPTION_KEY" \
-            --dry-run=client -o yaml | kubectl apply -f -
+          port="${VPS_PORT:-22}"
+          if [ -n "${VPS_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" >> "$HOME/.ssh/known_hosts"
+          else
+            ssh-keyscan -p "$port" -H "$VPS_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          fi
+          chmod 600 "$HOME/.ssh/known_hosts"
 
-          kubectl -n lecturo create secret generic lecturo-relay-secrets \
-            --from-literal=UPSTREAM_BASE_URL="$UPSTREAM_BASE_URL" \
-            --from-literal=UPSTREAM_API_KEY="$UPSTREAM_API_KEY" \
-            --from-literal=UPSTREAM_MODEL="$UPSTREAM_MODEL" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-          # SeaweedFS reads its credentials from a JSON config file; keep it in
-          # lockstep with the BLOB_* keys the web app uses.
-          printf '{"identities":[{"name":"lecturo","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' \
-            "$BLOB_ACCESS_KEY" "$BLOB_SECRET_KEY" > s3.json
-          kubectl -n lecturo create secret generic seaweedfs-s3 \
-            --from-file=s3.json=./s3.json \
-            --dry-run=client -o yaml | kubectl apply -f -
-          rm -f s3.json
-
-      - name: Deploy
-        run: |
-          set -euo pipefail
-          cd deploy/k3s/overlays/prod
-          kustomize edit set image \
-            lecturo-web=${{ secrets.DOCKERHUB_USERNAME }}/lecturo-web:${{ steps.tag.outputs.value }} \
-            lecturo-relay=${{ secrets.DOCKERHUB_USERNAME }}/lecturo-relay:${{ steps.tag.outputs.value }}
-          kubectl apply -k .
-          kubectl -n lecturo rollout status statefulset/postgres --timeout=180s
-          kubectl -n lecturo rollout status statefulset/seaweedfs --timeout=180s
-          kubectl -n lecturo rollout status deployment/web --timeout=240s
-          kubectl -n lecturo rollout status deployment/relay --timeout=180s
+          app_dir="${VPS_APP_DIR:-/opt/lecturo}"
+          ssh -i "$HOME/.ssh/deploy_key" -p "$port" -o IdentitiesOnly=yes \
+            "$VPS_USER@$VPS_HOST" \
+            "set -euo pipefail
+             cd '$app_dir'
+             git pull --ff-only
+             cd deploy/vps
+             WEB_IMAGE='${DOCKERHUB_USERNAME}/lecturo-web:${TAG}' \
+             RELAY_IMAGE='${DOCKERHUB_USERNAME}/lecturo-relay:${TAG}' \
+             ./deploy.sh --pull"
