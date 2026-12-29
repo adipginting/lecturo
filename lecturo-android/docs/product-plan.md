@@ -9,6 +9,13 @@ document describes the behaviour and the seams, not the widgets. The living
 architecture record, including the current constraints, is
 [architecture.md](architecture.md).
 
+The current visual system is **Antiquarian Glass**; see
+[docs/design/antiquarian-glass.md](../../docs/design/antiquarian-glass.md) and
+the Design section in [README.md](../README.md). The 2026-12-30 hardening pass
+also added provider readiness before the first AI send, system Back handling for
+selection/Calibre, reading appearance, progress/cancel states, settings dirty
+guards, and skills PDF guards; see [architecture.md](architecture.md).
+
 ## 1. What the app is
 
 A personal document reader for **PDF and EPUB**, built around one idea: while
@@ -134,12 +141,12 @@ waiting beside the conversations it will join until its first reply lands.
 ### F6 — Settings
 - Provider selection, and each provider's base URL, API key and model.
 - Server addresses and credentials for Calibre and Zotero.
-- **Saved prompts**: CRUD for custom prompt templates, capped at twelve. They
+- **Prompts**: CRUD for custom prompt templates, capped at twelve. They
   appear as chips above the composer in the draft screen and in an open
   conversation; tapping one sends it, together with whatever is already typed.
 - API keys are encrypted at rest — Android keystore here; another platform would
   use its own keychain — never stored in plain text, never committed.
-- **Done when**: keys and servers survive restart, a saved prompt visibly changes
+- **Done when**: keys and servers survive restart, a prompt visibly changes
   chatbot behaviour, and no secret appears in the repo.
 
 ### F7 — Library covers
@@ -190,11 +197,11 @@ renders the documents, capture must end in `(text, locator)`.
 
 ## 5. Not yet built
 
-- **Appending an excerpt to the open conversation** — the rule is decided
-  ([adr/0003](adr/0003-append-excerpts-to-open-conversation.md)) and the reader's
-  chat icon now prefers the active conversation; the Ask AI and screenshot paths
-  still create a draft unconditionally.
+- **Book context layers and a PDF text extractor** for skills — EPUB spine text
+  is available and skills refuse PDFs before Run; structure/chapter-summary
+  layers and a PDF extractor remain unbuilt.
 - **Remote covers** — Calibre covers are fetched now; Zotero's API offers none, so
   its rows show an initial.
-- **Book context layers and a PDF text extractor** for skills — see
-  [architecture.md](architecture.md).
+- **Device verification** — emulator visual checks remain pending on the
+  current host (no `/dev/kvm`); compile and 222 app + 52 domain unit tests are
+  green.

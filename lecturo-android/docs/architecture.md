@@ -7,8 +7,9 @@ conversation — a row with no `sentAt` yet — waiting to be asked about. Tap o
 it opens a chat whose context is that passage, frozen — the conversation stays
 about what you were reading instead of drifting into the book as a whole.
 
-Package `com.adipginting.lecturo`. Kotlin, Jetpack Compose with Material 3, one
-Gradle module, MVVM. minSdk 28, compileSdk 36.1.
+Package `com.adipginting.lecturo`. Kotlin, Jetpack Compose with Material 3 and
+the Antiquarian Glass theme layer, one Gradle module, MVVM. minSdk 28,
+compileSdk 36.1.
 
 ## What it does
 
@@ -136,7 +137,7 @@ padded by `WindowInsets.safeDrawing`'s bottom, and the scaffold itself takes
 `imePadding`, so the composer rides above the navigation bar and above the
 keyboard.
 
-**Prompts.** Saved prompts are CRUD-able in Settings, capped at twelve. They
+**Prompts.** Prompts are CRUD-able in Settings, capped at twelve. They
 appear as chips above the composer in both the draft screen and an open
 conversation, and a tap sends: whatever is already typed plus the prompt's text.
 
@@ -167,7 +168,7 @@ logging, no business logic in the app (the single `free` plan lives in
 `lecturo-relay/src/quota.rs`).
 
 **Settings.** Provider selection, per-provider keys and models, Calibre and
-Zotero addresses, saved prompts. API keys are AES/GCM-encrypted through the
+Zotero addresses, prompts. API keys are AES/GCM-encrypted through the
 Android keystore; the ciphertext lives in DataStore alongside everything else.
 
 **Covers.** The library shows a cover per document: an EPUB's cover image read
@@ -288,15 +289,37 @@ Two rules earn tests and have them: how a system prompt and a history are
 assembled, and how a book's context is assembled from its layers. Both are pure
 functions. The model call is only a contract.
 
+## UI theme and current hardening
+
+The UI uses **Antiquarian Glass** (root
+[`docs/design/antiquarian-glass.md`](../../docs/design/antiquarian-glass.md)):
+the leather-desk ambient backdrop with grain/vignette, dark leather-glass
+chrome, vellum-glass cards, lamplit overlays and solid parchment content are
+defined in `ui/theme/Glass.kt`, `Color.kt`, `Theme.kt` and
+`AppearanceSettings.kt`. Haze 1.6.10 adds real blur to fixed Tier 1 chrome on
+API 32+ (scrim fallback; never around platform reader views). The persisted
+Glass effects preference and system dark tokens are honored through
+`LecturoTheme`.
+
+The 2026-12-30 hardening pass added provider readiness/Configure-model routing
+before the first send, a quieter reader top bar with one chat action and a
+labelled overflow, Readium/PDF parchment and dark reading appearance, Back
+handlers for multi-select and Calibre browsing, import/download progress with
+cancel and plain-language retry, send-failure input retention, settings
+accordions with dirty drafts and validation, skills PDF guards, 48dp targets,
+IME insets, and crop presets/semantics. The visual review is currently
+source/compile verified because the host has no `/dev/kvm` or attached device.
+
 ## Not yet built
 
-- **Running skills, and book context.** Skills can be installed, listed, removed
-  and *run*: from the reader, a book's applied skills run on demand and their
-  results land as insights. A run reads the book's own text, which today means
-  EPUB only — the spine's XHTML, flattened to Markdown (`library/BookText.kt`),
-  giving a book-level skill something real to read. A PDF has no extractor yet.
-  Book context as proper layers — structure, chapter summaries, a book summary —
-  is still unbuilt, so a long book is sent whole; retrieval follows it.
+- **Book context layers and a PDF text extractor for skills.** Skills can be
+  installed, listed, removed and *run*: from the reader, a document's applied
+  skills run on demand and their results land as insights. A run reads the
+  document's own text, which today means EPUB only — the spine's XHTML,
+  flattened to Markdown (`library/BookText.kt`). A PDF has no extractor yet and
+  the Run action explains/refuses it. Book context as proper layers — structure,
+  chapter summaries, a book summary — is still unbuilt, so a long document is
+  sent whole; retrieval follows it.
 - **MathML in EPUBs.** KaTeX typesets TeX, not MathML: an EPUB that ships `<math>`
   renders its source. Open decision: leave the source, or bundle a MathML engine.
 - **Zotero covers.** Calibre covers are fetched now; Zotero's API offers none, so
@@ -304,13 +327,16 @@ functions. The model call is only a contract.
 - **Verification gaps.** Two-finger scrolling while a selection is up is built but
   unconfirmed on a device (adb can't inject multi-touch). Downloaded-marking needs
   a configured Calibre/Zotero server to be seen.
-- **Design.** The Penpot Skills board exists on Mobile only; Desktop and Web have
-  no Skills board yet.
+- **Design reference.** The Penpot screen exports under `docs/design/` are a
+  historical Material 3 baseline; they predate the Antiquarian Glass redesign.
+  The current visual source of truth is the shared
+  [`docs/design/antiquarian-glass.md`](../../docs/design/antiquarian-glass.md)
+  and `ui/theme/Glass.kt`.
 
 ## What is checked, and what is not
 
-`./gradlew :app:assembleDebug :app:testDebugUnitTest :domain:test` — 157 app
-tests and 47 in `:domain`, green. They
+`./gradlew :app:assembleDebug :app:testDebugUnitTest :domain:test` — 222 app
+tests and 52 in `:domain`, green. They
 cover the pure logic and the contracts: the HTML-to-Markdown converter and the
 Markdown renderer, the maths splitter and the markdown-to-HTML the maths view is
 handed, the OPDS and Zotero parsers and Calibre's one-row-per-format rule, the

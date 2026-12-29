@@ -129,7 +129,7 @@ internal object BookFile {
     fun describe(header: ByteArray, name: String? = null): String {
         val subject = if (name == null) "This file is" else "\"$name\" is"
         return if (isWebPage(header)) {
-            "$subject a web page, not a book. Download the book file itself, then import it."
+            "$subject a web page, not a document. Download the PDF or EPUB itself, then import it."
         } else {
             "$subject not a PDF or an EPUB."
         }

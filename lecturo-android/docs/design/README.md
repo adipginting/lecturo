@@ -1,9 +1,18 @@
 # Design reference
 
-The app's screens as drawn in Penpot — the reference the UI was aligned against
-(Material 3 baseline palette, pill footer controls, tinted letter avatars,
-filled send buttons). Exported from the Penpot file whose current page is
-`Lecturo Mobile`, one PNG per board:
+The **current** Android visual system is **Antiquarian Glass** — see
+[`docs/design/antiquarian-glass.md`](../../../docs/design/antiquarian-glass.md),
+the Design section of [README.md](../../README.md), and the implementation in
+`ui/theme/Glass.kt`, `Color.kt`, `Theme.kt`, and `AppearanceSettings.kt`.
+Material 3 remains the component/interaction foundation; the theme layer supplies
+the leather/parchment palette, four glass tiers, ambient desk, Haze blur on
+fixed chrome, light/dark schemes, and reduced-transparency toggle.
+
+The PNG exports below are the **historical Penpot baseline** (Material 3
+baseline palette, pill footer controls, tinted letter avatars, filled send
+buttons) that the redesign started from; they predate Antiquarian Glass and are
+not the current visual source of truth. They remain useful for screen/board
+history and layout intent.
 
 | File | Board |
 | --- | --- |

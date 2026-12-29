@@ -8,6 +8,8 @@ import com.adipginting.lecturo.domain.library.Provenance
 import com.adipginting.lecturo.domain.shared.DocumentId
 import com.adipginting.lecturo.domain.shared.uuidV7
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -27,13 +29,41 @@ class DocumentDownloader(
         title: String? = null,
         source: String? = null,
         remoteId: String? = null,
+        onProgress: ((Float?) -> Unit)? = null,
     ): Document = withContext(Dispatchers.IO) {
         fetch.fetch(url, headers).use { book ->
+            currentCoroutineContext().ensureActive()
             val id = uuidV7()
             val fileName = "$id.${book.format}"
             val dir = File(context.filesDir, "documents").apply { mkdirs() }
-            book.body.byteStream().use { input ->
-                File(dir, fileName).outputStream().use { output -> input.copyTo(output) }
+            val target = File(dir, fileName)
+            val total = book.body.contentLength().takeIf { it > 0 }
+            try {
+                var copied = 0L
+                var lastPercent = -1
+                val buffer = ByteArray(64 * 1024)
+                book.body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            copied += read
+                            if (total != null) {
+                                val percent = ((copied * 100) / total).toInt().coerceIn(0, 100)
+                                if (percent != lastPercent && percent % 2 == 0) {
+                                    lastPercent = percent
+                                    onProgress?.invoke(percent / 100f)
+                                }
+                            }
+                        }
+                    }
+                }
+                onProgress?.invoke(1f)
+            } catch (failure: Throwable) {
+                target.delete()
+                throw failure
             }
             val provenance = if (!source.isNullOrBlank() && !remoteId.isNullOrBlank()) {
                 Provenance(source, remoteId)

@@ -6,7 +6,9 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -19,14 +21,18 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.adipginting.lecturo.domain.library.Document
 import com.adipginting.lecturo.domain.library.DocumentFormat
+import com.adipginting.lecturo.ui.theme.LocalGlassColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -191,19 +197,10 @@ internal fun remoteCoverBitmap(url: String?): Bitmap? {
 }
 
 /**
- * Cover tints for a thumbnail with no cover to show, from the design's palette.
- * Chosen from the title, so a row keeps the same colour between launches.
- */
-private val placeholderTints = listOf(
-    Color(0xFFFFD8E4) to Color(0xFF31111D),
-    Color(0xFFE8DEF8) to Color(0xFF1D192B),
-    Color(0xFFE6E0E9) to Color(0xFF1C1B1F),
-)
-
-/**
  * The row's thumbnail: a fixed 40x56 frame holding the cover, or a tinted frame
  * carrying the title's first letter when there is no cover to show. Zotero never
- * offers one.
+ * offers one. With no cover the frame becomes a tiny tooled-leather binding,
+ * picked deterministically from the title.
  */
 @Composable
 internal fun CoverThumb(
@@ -212,14 +209,49 @@ internal fun CoverThumb(
     modifier: Modifier = Modifier,
 ) {
     val cover = bitmap
-    val (placeholder, letterColor) =
-        placeholderTints[title.hashCode().mod(placeholderTints.size)]
+    val palette = LocalGlassColors.current
+    val index = title.hashCode().mod(palette.coverTints.size)
+    val (start, end) = palette.coverTints[index]
+    val letterColor = palette.coverInks[index]
+    val shape = RoundedCornerShape(9.dp)
+    val shadow = palette.parchmentShadow.copy(alpha = if (palette.isDark) 0.5f else 0.35f)
     Box(
         modifier = modifier
             .width(40.dp)
             .height(56.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (cover != null) MaterialTheme.colorScheme.surfaceVariant else placeholder),
+            .shadow(
+                elevation = 4.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = shadow,
+                spotColor = shadow,
+            )
+            .clip(shape)
+            .background(
+                if (cover != null) {
+                    Brush.linearGradient(
+                        listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0f to palette.brassLight.copy(alpha = 0.22f),
+                            0.22f to start,
+                            1f to end,
+                        ),
+                    )
+                },
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        palette.brassLight.copy(alpha = 0.80f),
+                        palette.brass.copy(alpha = 0.40f),
+                    ),
+                ),
+                shape = shape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (cover != null) {
@@ -230,9 +262,17 @@ internal fun CoverThumb(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
+            // A darker spine stripe makes the placeholder read as a binding.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(Color.Black.copy(alpha = 0.18f)),
+            )
             Text(
                 text = title.trim().take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = letterColor,
             )
         }

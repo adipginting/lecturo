@@ -43,11 +43,12 @@ lands.
   with TeX typeset by a bundled KaTeX. Pluggable providers: OpenAI, Kimi,
   OpenRouter, DeepSeek (OpenAI-compatible), Anthropic Claude (native API),
   **Lecturo Cloud** (the bundled relay, for testers without keys); GitHub Copilot
-  stubbed.
-- **Settings** — provider keys and server credentials, saved prompt templates
-  (usable as composer chips, capped at twelve), the compaction threshold, a switch
-  for formula typesetting and per-model vision overrides, API keys AES-encrypted
-  with AndroidKeyStore.
+  is shown as unavailable.
+- **Settings** — provider keys and server credentials, prompt templates (usable
+  as composer chips, capped at twelve), the compaction threshold, a switch for
+  formula typesetting and per-model vision overrides, API keys AES-encrypted
+  with AndroidKeyStore. Sections are grouped and collapsible; edits are guarded
+  by dirty drafts, validation, and IME-safe scrolling.
 
 ## Tech stack
 
@@ -57,6 +58,47 @@ OkHttp + kotlinx.serialization · XmlPullParser (OPDS/OPF).
 
 Package: `com.adipginting.lecturo` · minSdk 28 · targetSdk 36.
 
+## Design — Antiquarian Glass
+
+The Android UI follows the shared Antiquarian Glass theme (see
+[`docs/design/antiquarian-glass.md`](../docs/design/antiquarian-glass.md)):
+a static candlelit leather/espresso/oxblood/forest desk with grain/vignette;
+dark leather-glass Tier 1 chrome with cream text and brass hairlines;
+vellum-glass cards with sepia ink; lamplit-vellum dialogs/sheets; solid aged
+parchment for the reading surface (`#F4E8CF`, platform PDF/EPUB views left
+untouched), inputs, scrolling rows and chat bubbles. Primary actions are
+wax-seal oxblood `#7A2E2A` with cream text; brass (`#B5893F`/`#D9B46A`) is for
+hairlines/focus/active chips/glow; verdigris `#3F6350` is the secondary accent.
+Old-book styling is refined material cues (grain, hairline rules, inner
+highlights, raised edges), not maximalist skeuomorphism.
+
+- **Components/tokens:** `ui/theme/Glass.kt` defines tiers/recipes, shape and
+  color locals, `AmbientGlassBackground`, glass/parchment surfaces,
+  `GlassScaffold`, top bars, tabs, inputs, switches, dialogs, empty states,
+  buttons, chips, notices and FABs; `Color.kt`/`Theme.kt` provide the
+  antiquarian light and dark Material schemes.
+- **Real blur with fallback:** `dev.chrisbanes.haze:haze:1.6.10` (last 1.x
+  compatible with Kotlin 2.2.10 / Compose BOM 2026.02.01) provides backdrop
+  blur for fixed Tier 1 chrome only on API 32+, falling back to a scrim on
+  older APIs. No blur is applied to scrolling rows, bubbles, inputs, or the
+  reader's platform views (the reader sheet uses layered lamplit vellum).
+- **User control:** Settings → Appearance → **Glass effects** is persisted in
+  DataStore (`appearance` / `glass_effects`, default true) and switches the
+  theme to solid leather/parchment with no Haze. System dark mode activates
+  the prepared dark antiquarian tokens automatically; there is no manual
+  light/dark switcher in this pass.
+- **Motion/accessibility:** static backdrop, ~150ms Material press/tab
+  transitions; `GlassTokensTest` covers the token/contrast contract.
+- **Current hardening (2026-12-30):** provider readiness and a Configure-model
+  route before the first AI send (draft input and panel state survive the
+  Settings round trip); reader top bar restored to one primary chat action plus
+  a labelled overflow and title width; EPUB/PDF reading appearance and
+  parchment/dark theming; system Back clears library multi-select and steps out
+  of Calibre browsing; cancellable import/remote-download progress; plain-
+  language errors with retry; send failures preserve typed input; Settings
+  accordions with per-provider/server drafts and validation; 48dp targets; IME
+  insets; skills refuse PDFs before Run.
+
 ## Build
 
 Requires the Android SDK (a `local.properties` with `sdk.dir`, or the
@@ -64,7 +106,8 @@ Requires the Android SDK (a `local.properties` with `sdk.dir`, or the
 
 ```sh
 ./gradlew :app:assembleDebug       # build debug APK
-./gradlew :app:testDebugUnitTest   # 165 unit tests, green
+./gradlew :app:testDebugUnitTest   # 222 app unit tests, green
+./gradlew :domain:test             # 52 domain tests, green
 cd .. && cargo test -p lecturo-relay   # relay + shared domain tests, green
 ```
 
@@ -76,8 +119,9 @@ cd .. && cargo test -p lecturo-relay   # relay + shared domain tests, green
   serving model, and lessons learned.
 - [docs/interactions.md](docs/interactions.md) — every interaction and scenario,
   as conditions and narrations.
-- [docs/design/](docs/design/) — the app's screens as drawn in Penpot, the
-  reference the UI's styling follows, with the script that re-exports them.
+- [docs/design/](docs/design/) — historical Penpot screen exports and the
+  current Antiquarian Glass implementation references (`ui/theme/Glass.kt`,
+  root `docs/design/antiquarian-glass.md`).
 - [lecturo-relay/README.md](../lecturo-relay/README.md) — the Lecturo Cloud server: what it does,
   how to run and deploy it, and why it stays deliberately dumb.
 

@@ -7,12 +7,14 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.adipginting.lecturo.settings.KeyStoreCrypto
+import com.adipginting.lecturo.domain.shared.uuidV7
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import com.adipginting.lecturo.domain.shared.uuidV7
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private val Context.chatStore by preferencesDataStore(name = "chat")
 
@@ -22,6 +24,86 @@ data class ProviderSettings(
     val apiKey: String = "",
     val model: String = "",
 )
+
+/**
+ * Whether a provider can answer right now, and the sentence to show when it
+ * cannot. The fix always lives in Settings → Chat provider.
+ */
+data class ProviderReadiness(
+    val providerId: String,
+    val providerName: String,
+    val ready: Boolean,
+    val message: String? = null,
+) {
+    /** The plain reason, for a chip next to a model name. */
+    val shortStatus: String
+        get() = if (ready) "ready" else "not set up"
+}
+
+/** One entry in the model chooser: provider + configured model + readiness. */
+data class ProviderOption(
+    val id: String,
+    val label: String,
+    val enabled: Boolean,
+    val reason: String? = null,
+)
+
+/**
+ * A provider's readiness from its stored settings, without network I/O.
+ * Lecturo Cloud needs only its relay address because the install's device id
+ * is its key; other providers need the API key the user enters.
+ */
+fun providerReadiness(providerId: String, settings: ProviderSettings): ProviderReadiness {
+    val name = providerDisplayName(providerId)
+    return when (providerId) {
+        "copilot" -> ProviderReadiness(
+            providerId = providerId,
+            providerName = name,
+            ready = false,
+            message = "GitHub Copilot isn't available in this build yet. Choose another provider.",
+        )
+        ChatSettings.LECTURO -> {
+            val base = settings.baseUrl.ifBlank { ChatSettings.defaultBaseUrl(providerId) }.trim()
+            val valid = base.isNotBlank() && base.toHttpUrlOrNull() != null
+            if (valid) {
+                ProviderReadiness(providerId, name, ready = true)
+            } else {
+                ProviderReadiness(
+                    providerId,
+                    name,
+                    ready = false,
+                    message = if (base.isBlank()) {
+                        "Lecturo Cloud needs its relay address before it can answer."
+                    } else {
+                        "The Lecturo Cloud relay address isn't a full http:// or https:// address."
+                    },
+                )
+            }
+        }
+        else -> if (settings.apiKey.isBlank()) {
+            ProviderReadiness(
+                providerId,
+                name,
+                ready = false,
+                message = "$name needs an API key before it can answer.",
+            )
+        } else {
+            ProviderReadiness(providerId, name, ready = true)
+        }
+    }
+}
+
+/** The chooser row for [providerId], rebuilt whenever its stored settings change. */
+fun providerOption(providerId: String, settings: ProviderSettings): ProviderOption {
+    val readiness = providerReadiness(providerId, settings)
+    val model = settings.model.ifBlank { ChatSettings.defaultModel(providerId) }.takeIf { it.isNotBlank() }
+    return ProviderOption(
+        id = providerId,
+        label = providerDisplayName(providerId) + (model?.let { " · $it" } ?: ""),
+        enabled = readiness.ready,
+        reason = readiness.message,
+    )
+}
 
 /**
  * Provider selection and per-provider API settings. API keys are stored
@@ -54,6 +136,16 @@ class ChatSettings(private val context: Context) {
                 ),
                 model = prefs[stringPreferencesKey("${providerId}_model")] ?: "",
             )
+        }
+
+    /** Live readiness for one provider; updates when the person saves Settings. */
+    fun readinessFlow(providerId: String): Flow<ProviderReadiness> =
+        settingsFor(providerId).map { providerReadiness(providerId, it) }
+
+    /** Live chooser entries for [ids], each carrying its readiness. */
+    fun providerOptionsFlow(ids: List<String>): Flow<List<ProviderOption>> =
+        combine(ids.map { id -> settingsFor(id).map { providerOption(id, it) } }) { options ->
+            options.toList()
         }
 
     suspend fun saveSelected(providerId: String) {

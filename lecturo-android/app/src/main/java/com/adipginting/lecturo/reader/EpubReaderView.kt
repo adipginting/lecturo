@@ -7,8 +7,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,8 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.compose.AndroidFragment
+import com.adipginting.lecturo.ui.theme.LocalGlassColors
+import com.adipginting.lecturo.ui.theme.GlassEmptyState
+import com.adipginting.lecturo.ui.theme.GlassLoadingIndicator
+import com.adipginting.lecturo.ui.theme.GlassTonalButton
 import com.adipginting.lecturo.util.htmlToMarkdown
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -74,6 +85,7 @@ internal data class TocEntry(val label: String, val href: String, val depth: Int
 internal fun EpubReaderView(
     file: File,
     initialLocatorJson: String?,
+    appearance: ReadingAppearance = ReadingAppearance(),
     onLocatorChanged: (String) -> Unit,
     onAskAi: (String) -> Unit,
     onNavigatorReady: (EpubReaderHandle) -> Unit,
@@ -81,10 +93,15 @@ internal fun EpubReaderView(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val palette = LocalGlassColors.current
+    val reading = readingPalette(appearance, palette.isDark)
+    val preferences = appearance.epubPreferences(reading)
+    val selectionScript = reading.selectionStyleScript()
     val activity = context as? FragmentActivity
     val scope = rememberCoroutineScope()
     var publication by remember(file) { mutableStateOf<Publication?>(null) }
     var error by remember(file) { mutableStateOf<String?>(null) }
+    var retryKey by remember(file) { mutableStateOf(0) }
     /** Whether a text selection is up: the web view will not scroll then. */
     var selecting by remember { mutableStateOf(false) }
     val navigator = remember { mutableStateOf<EpubNavigatorFragment?>(null) }
@@ -95,7 +112,9 @@ internal fun EpubReaderView(
     val ready by rememberUpdatedState(onNavigatorReady)
     val selectionActive by rememberUpdatedState(onSelectionActive)
 
-    LaunchedEffect(file) {
+    LaunchedEffect(file, retryKey) {
+        publication = null
+        error = null
         val httpClient = DefaultHttpClient()
         val assets = AssetRetriever(context.contentResolver, httpClient)
         val opener = PublicationOpener(
@@ -109,7 +128,11 @@ internal fun EpubReaderView(
             opener.open(asset, allowUserInteraction = true).getOrNull()
         }.getOrNull()
         publication = opened
-        error = if (opened == null) "This EPUB could not be opened." else null
+        error = if (opened == null) {
+            "The file's contents couldn't be opened as an EPUB. Retry, or go back and choose another document."
+        } else {
+            null
+        }
     }
     DisposableEffect(publication) {
         val open = publication
@@ -118,11 +141,36 @@ internal fun EpubReaderView(
 
     val pub = publication
     if (pub == null || activity == null) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            when {
-                error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
-                activity == null -> Text("Reader needs a FragmentActivity host")
-                else -> CircularProgressIndicator()
+        Box(
+            modifier = modifier.fillMaxSize().background(reading.surround),
+            contentAlignment = Alignment.Center,
+        ) {
+            val problem = error
+            if (activity == null) {
+                GlassEmptyState(
+                    icon = Icons.Filled.Warning,
+                    title = "Reader unavailable",
+                    message = "Open the document again from the library.",
+                    modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 460.dp).fillMaxWidth(),
+                )
+            } else if (problem != null) {
+                GlassEmptyState(
+                    icon = Icons.Filled.Warning,
+                    title = "This EPUB couldn't be opened",
+                    message = problem,
+                    action = {
+                        GlassTonalButton(onClick = { retryKey++ }) { Text("Retry") }
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .widthIn(max = 460.dp)
+                        .fillMaxWidth(),
+                )
+            } else {
+                GlassLoadingIndicator(
+                    label = "Opening EPUB",
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
         }
         return
@@ -189,7 +237,7 @@ internal fun EpubReaderView(
         )
         activity.supportFragmentManager.fragmentFactory = navigatorFactory.createFragmentFactory(
             initialLocator = initialLocator,
-            initialPreferences = EpubPreferences(scroll = true),
+            initialPreferences = preferences,
             configuration = EpubNavigatorFragment.Configuration {
                 selectionActionModeCallback = callback
                 // Swiping to turn the chapter is off: with it on, a sideways
@@ -203,7 +251,7 @@ internal fun EpubReaderView(
 
     AndroidFragment(
         clazz = EpubNavigatorFragment::class.java,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().background(reading.surround),
         onUpdate = { fragment ->
             navigator.value = fragment
             if (builtHandle[0] == null) {
@@ -237,11 +285,21 @@ internal fun EpubReaderView(
     )
 
     val current = navigator.value
-    LaunchedEffect(current) {
+    LaunchedEffect(current, appearance) {
         // Factory-time preferences don't always land before the first layout,
-        // so the reading mode is applied again once the navigator exists.
-        current?.submitPreferences(EpubPreferences(scroll = true))
-        current?.currentLocator?.collect { locatorChanged(it.toJSON().toString()) }
+        // so the reading mode and Antiquarian palette are applied again once
+        // the navigator exists.
+        current?.submitPreferences(preferences)
+        current?.evaluateJavascript(selectionScript)
+        var lastHref: String? = null
+        current?.currentLocator?.collect { locator ->
+            locatorChanged(locator.toJSON().toString())
+            val href = locator.href.toString()
+            if (href != lastHref) {
+                lastHref = href
+                current.evaluateJavascript(selectionScript)
+            }
+        }
     }
 }
 

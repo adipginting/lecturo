@@ -6,6 +6,20 @@ does, and how it ends). Screens are grouped; cross-cutting failures come last.
 
 Status markers: nothing = built; *(planned)* = specified here, not yet built.
 
+## Implementation update — 2026-12-30
+
+The product loop is implemented, including append-excerpt to the open
+conversation; the 2026-12-30 hardening pass additionally wires provider
+readiness/Configure-model routing before Send (draft input survives the
+Settings return), a restored reader title with one primary chat action plus a
+labelled overflow, EPUB/PDF reading appearance and parchment/dark theming,
+system Back for library multi-select and Calibre browsing, cancellable import
+and remote-download progress with plain-language retry, send-failure input
+retention, Settings accordions with dirty drafts/validation/IME insets, 48dp
+touch targets, crop presets/semantics, and PDF skill refusal. The live coverage
+matrix is [architecture.md](architecture.md) and the project
+[README.md](../README.md); scenarios below retain their original product intent.
+
 ## 0. Cast
 
 | Object | Meaning |
@@ -14,9 +28,9 @@ Status markers: nothing = built; *(planned)* = specified here, not yet built.
 | Draft | A conversation whose first message has not been sent; was "Saved item" |
 | Conversation | A chat, seeded by a frozen excerpt (or screenshot) |
 | Message | One user or assistant turn; some are compaction summaries |
-| Prompt / skill | A saved prompt; *(planned)* a book-level skill, installable from a catalog |
+| Prompt / skill | A user-authored prompt; a skill installable from a catalog and run against EPUB text |
 | Remote item | One entry from Calibre (OPDS) or Zotero (Web API) |
-| Background run *(planned)* | One skill applied to one book, run by the app |
+| Background run | One skill applied to one document; its result lands as an insight |
 
 ## 1. Global rules
 
@@ -246,7 +260,7 @@ yet". A send that would overflow compacts by itself first; if that summarising c
 fails the message is sent anyway. The token counter reflects the active context.
 
 ### S31 — Prompt chips
-*Condition:* saved prompts exist.
+*Condition:* prompts exist.
 *Narration:* chips sit above the composer in a draft and in an open conversation;
 tapping one sends the prompt together with whatever is already typed.
 
@@ -269,7 +283,7 @@ opens it, a swipe removes it. Empty state points at selection.
 *Narration:* newest first; each row shows title, its excerpt clamped to three
 lines, metadata and provider/date. Rename and delete are per row; delete removes
 the messages with it. The full screen adds a + that starts a conversation with an
-optional saved prompt.
+optional prompt.
 
 ## 6. Settings
 
@@ -284,12 +298,12 @@ encrypted at rest and never displayed in clear.
 *Narration:* Calibre address, Zotero user id, API key and optional base; Save
 stores them (the key encrypted).
 
-### S37 — Saved prompts
+### S37 — Prompts
 *Condition:* the prompts section.
 *Narration:* add/edit/delete, capped at twelve, each a title and a body, used as
 chips. *(planned)* these become the user's private skills.
 
-## 7. Skills *(planned — book level)*
+## 7. Skills *(EPUB book text today; PDFs disabled before Run)*
 
 ### S38 — Browse the catalog
 *Condition:* a marketplace URL is configured; the user opens Skills.

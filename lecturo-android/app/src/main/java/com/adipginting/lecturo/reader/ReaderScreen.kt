@@ -13,25 +13,35 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
@@ -40,10 +50,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -53,14 +70,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.adipginting.lecturo.chat.ChatSending
-import com.adipginting.lecturo.chat.DraftChatArgs
+import com.adipginting.lecturo.chat.ProviderOption
 import com.adipginting.lecturo.chat.providerDisplayName
 import com.adipginting.lecturo.domain.reading.ReaderChatTarget
 import com.adipginting.lecturo.domain.reading.readerChatTarget
 import com.adipginting.lecturo.ui.theme.Chats
-import com.adipginting.lecturo.ui.theme.Model
-import com.adipginting.lecturo.ui.theme.Screenshot
-import com.adipginting.lecturo.ui.theme.Skills
+import com.adipginting.lecturo.ui.theme.ChromeTitle
+import com.adipginting.lecturo.ui.theme.GlassAlertDialog
+import com.adipginting.lecturo.ui.theme.GlassEmptyState
+import com.adipginting.lecturo.ui.theme.GlassLoadingIndicator
+import com.adipginting.lecturo.ui.theme.GlassShapes
+import com.adipginting.lecturo.ui.theme.GlassTonalButton
+import com.adipginting.lecturo.ui.theme.GlassTopAppBar
+import com.adipginting.lecturo.ui.theme.GlassTooltipButton
+import com.adipginting.lecturo.ui.theme.LocalGlassColors
+import com.adipginting.lecturo.ui.theme.LocalGlassEnabled
+import com.adipginting.lecturo.ui.theme.glassSurface
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +94,7 @@ fun ReaderScreen(
     docId: String,
     onBack: () -> Unit,
     onOpenSkills: () -> Unit = {},
+    onOpenSettings: (String) -> Unit = {},
 ) {
     val vm: ReaderViewModel = viewModel(
         key = "reader-$docId",
@@ -83,15 +109,27 @@ fun ReaderScreen(
     val activeChat by vm.activeChat.collectAsState()
     val draftChat by vm.draftChat.collectAsState()
     val context = LocalContext.current
+    val appearanceStore = remember(context) { ReadingAppearanceStore(context) }
+    val appearance = appearanceStore.appearance
     var showModelPicker by remember { mutableStateOf(false) }
     var showToc by remember { mutableStateOf(false) }
+    var showOverflow by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
+    var visionBlocked by remember { mutableStateOf(false) }
     var epubHandle by remember { mutableStateOf<EpubReaderHandle?>(null) }
-    val panel = remember { ReaderPanelState() }
+    val panel = rememberSaveable(
+        saver = Saver(
+            save = { it.snapshot() },
+            restore = { ReaderPanelState(ReaderPanelState.restore(it)) },
+        ),
+    ) { ReaderPanelState() }
     var capturing by remember { mutableStateOf(false) }
     var captureOrigin by remember { mutableStateOf(IntOffset.Zero) }
     var captureSize by remember { mutableStateOf(IntSize.Zero) }
     var selectionActive by remember { mutableStateOf(false) }
     var clearSelection by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val palette = LocalGlassColors.current
+    val glassEnabled = LocalGlassEnabled.current
 
     // A selected passage is the innermost thing back can dismiss: it goes before
     // the panel, before crop mode, and long before leaving the document.
@@ -126,10 +164,7 @@ fun ReaderScreen(
         movingByUs = false
     }
     // A sheet that settled somewhere other than where we sent it was dragged,
-    // and a drag to either zero-height anchor is the panel being put away —
-    // without this the panel stays open but invisible, and the chat icon, finding
-    // the same target, does nothing until Back is pressed. A sheet dragged up
-    // while nothing was showing becomes the chats list rather than an empty one.
+    // and a drag to either zero-height anchor is the panel being put away.
     LaunchedEffect(
         scaffoldState.bottomSheetState.currentValue,
         scaffoldState.bottomSheetState.targetValue,
@@ -150,11 +185,7 @@ fun ReaderScreen(
     /** Opens crop mode, or explains why the selected model cannot take a picture. */
     fun startScreenshotCapture() {
         if (!vm.visionSupported) {
-            Toast.makeText(
-                context,
-                "This model can't read images — choose a vision-capable one in Settings",
-                Toast.LENGTH_LONG,
-            ).show()
+            visionBlocked = true
             return
         }
         capturing = true
@@ -193,7 +224,7 @@ fun ReaderScreen(
                         Toast.makeText(context, "Couldn't save the screenshot", Toast.LENGTH_SHORT)
                             .show()
                     } else {
-                        // A screenshot is a draft too: its own new chat.
+                        // A screenshot is a draft too: its own new conversation.
                         vm.createDraft(text = "", imagePath = path) { id -> panel.openDraft(id) }
                     }
                 }
@@ -208,26 +239,32 @@ fun ReaderScreen(
         modifier = Modifier.imePadding(),
         scaffoldState = scaffoldState,
         sheetPeekHeight = 0.dp,
+        containerColor = if (glassEnabled) Color.Transparent else MaterialTheme.colorScheme.background,
+        contentColor = if (glassEnabled) palette.onDesk else MaterialTheme.colorScheme.onBackground,
+        sheetContainerColor = Color.Transparent,
+        sheetContentColor = palette.ink,
+        sheetTonalElevation = 0.dp,
+        sheetShadowElevation = 0.dp,
+        sheetShape = GlassShapes.sheet,
+        sheetDragHandle = {},
         topBar = {
-            TopAppBar(
-                title = {
-                    // Five actions leave the title one line; a long book name
-                    // ellipsizes rather than wrapping the bar into four.
-                    Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
+            GlassTopAppBar(
+                horizontalMargin = 8.dp,
+                title = { ChromeTitle(state.title, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    GlassTooltipButton(tooltip = "Back", onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    // This document's chat, then the model picker: reading never
-                    // has to be abandoned to reach either.
+                    // One primary chat action; everything else is in the
+                    // labelled overflow so the document title keeps its width.
                     val chatTarget = readerChatTarget(
                         draftId = draftChat?.id,
                         activeConversationId = activeChat?.id,
                     )
-                    IconButton(
+                    GlassTooltipButton(
+                        tooltip = "Conversation about this document",
                         onClick = {
                             when (chatTarget) {
                                 ReaderChatTarget.Chats -> panel.openChats()
@@ -241,64 +278,119 @@ fun ReaderScreen(
                         // panel put away: the icon's slot becomes the progress.
                         if (ChatSending.any && !panel.isOpen) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .semantics { contentDescription = "Answer on its way" },
                                 strokeWidth = 2.dp,
+                                color = palette.onDeskAccent,
+                                trackColor = palette.onDeskMuted.copy(alpha = 0.20f),
                             )
                         } else {
                             Icon(
                                 Icons.Default.Chats,
-                                contentDescription = "Chat about this document",
-                                // A document with a chat in reach says so; an empty
-                                // one offers the chats list instead, untinted.
+                                contentDescription = "Conversation about this document",
                                 tint = if (chatTarget == ReaderChatTarget.Chats) {
                                     androidx.compose.material3.LocalContentColor.current
                                 } else {
-                                    MaterialTheme.colorScheme.primary
+                                    palette.onDeskAccent
                                 },
                             )
                         }
                     }
-                    IconButton(onClick = { panel.openChats() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.List,
-                            contentDescription = "All chats",
-                        )
-                    }
-                    IconButton(onClick = onOpenSkills) {
-                        Icon(
-                            Icons.Default.Skills,
-                            contentDescription = "Skills and insights",
-                        )
-                    }
-                    // Screenshotting rides on the selected model being able to
-                    // read images, so the icon is dimmed until one is — the tap
-                    // then explains the state instead of doing nothing.
-                    IconButton(onClick = { startScreenshotCapture() }) {
-                        Icon(
-                            Icons.Default.Screenshot,
-                            contentDescription = "Screenshot a passage",
-                            tint = if (vm.visionSupported) {
-                                androidx.compose.material3.LocalContentColor.current
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                    val active = vm.providerOptions
-                        .firstOrNull { it.id == vm.selectedProviderId }
-                    IconButton(onClick = { showModelPicker = true }) {
-                        Icon(
-                            Icons.Default.Model,
-                            contentDescription = active?.label
-                                ?: providerDisplayName(vm.selectedProviderId),
-                            // An unconfigured active provider is the state where a
-                            // chat will fail, so it gets a warning tint.
-                            tint = if (active?.enabled == false) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                androidx.compose.material3.LocalContentColor.current
-                            },
-                        )
+                    Box {
+                        GlassTooltipButton(
+                            tooltip = "More reading actions",
+                            onClick = { showOverflow = true },
+                        ) {
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = "More reading actions",
+                                tint = if (vm.selectedReadiness?.ready == false) {
+                                    palette.onDeskError
+                                } else {
+                                    androidx.compose.material3.LocalContentColor.current
+                                },
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflow,
+                            onDismissRequest = { showOverflow = false },
+                            modifier = Modifier.glassSurface(
+                                tier = com.adipginting.lecturo.ui.theme.GlassTier.Overlay,
+                                shape = RoundedCornerShape(16.dp),
+                                allowBlur = false,
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = Color.Transparent,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All conversations", color = palette.ink) },
+                                onClick = {
+                                    showOverflow = false
+                                    panel.openChats()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Skills and insights", color = palette.ink) },
+                                onClick = {
+                                    showOverflow = false
+                                    onOpenSkills()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Screenshot a passage", color = palette.ink)
+                                        if (!vm.visionSupported) {
+                                            Text(
+                                                "Needs a vision-capable model",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    showOverflow = false
+                                    startScreenshotCapture()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Reading appearance", color = palette.ink) },
+                                onClick = {
+                                    showOverflow = false
+                                    showAppearance = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    val readiness = vm.selectedReadiness
+                                    Column {
+                                        Text(
+                                            "Default model for new conversations",
+                                            color = palette.ink,
+                                        )
+                                        Text(
+                                            (readiness?.providerName
+                                                ?: providerDisplayName(vm.selectedProviderId)) +
+                                                " · " + (readiness?.shortStatus ?: "check Settings"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (readiness?.ready == false) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                palette.inkMuted
+                                            },
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showOverflow = false
+                                    showModelPicker = true
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -309,20 +401,42 @@ fun ReaderScreen(
                 onOpenChats = { panel.openChats() },
                 onOpenConversation = { id -> panel.openConversation(id) },
                 onCollapse = { panel.collapse() },
+                onOpenSettings = onOpenSettings,
             )
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    state.error != null -> Text(
-                        text = state.error,
+                    state.loading -> GlassLoadingIndicator(
+                        label = "Opening document",
                         modifier = Modifier.align(Alignment.Center),
                     )
+
+                    state.error != null -> GlassEmptyState(
+                        icon = Icons.Filled.Warning,
+                        title = "Couldn't open this document",
+                        message = state.error.orEmpty(),
+                        action = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                GlassTonalButton(onClick = { vm.retry() }) { Text("Retry") }
+                                GlassTonalButton(onClick = onBack) { Text("Back") }
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp)
+                            .widthIn(max = 460.dp)
+                            .fillMaxWidth(),
+                    )
+
                     state.pdfFile != null -> PdfReaderView(
                         file = state.pdfFile,
                         initialPage = state.pdfInitialPage,
+                        appearance = appearance,
                         onPageChanged = { page -> vm.saveLocator(page.toString()) },
                         onAskAi = { text -> askAbout(text) },
                         onSelectionActive = { selectionActive = it },
@@ -333,6 +447,7 @@ fun ReaderScreen(
                     state.epubFile != null -> EpubReaderView(
                         file = state.epubFile,
                         initialLocatorJson = state.epubInitialLocator,
+                        appearance = appearance,
                         onLocatorChanged = { json -> vm.saveLocator(json) },
                         onAskAi = { text -> askAbout(text) },
                         onNavigatorReady = {
@@ -377,15 +492,9 @@ fun ReaderScreen(
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { handle?.prev() },
-                    ) { Text("Previous") }
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { showToc = true },
-                    ) { Text("Contents") }
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { handle?.next() },
-                    ) { Text("Next") }
+                    GlassTonalButton(onClick = { handle?.prev() }) { Text("Previous") }
+                    GlassTonalButton(onClick = { showToc = true }) { Text("Contents") }
+                    GlassTonalButton(onClick = { handle?.next() }) { Text("Next") }
                 }
             }
         }
@@ -400,42 +509,163 @@ fun ReaderScreen(
                 vm.selectProvider(it)
                 showModelPicker = false
             },
+            onConfigure = { providerId ->
+                showModelPicker = false
+                onOpenSettings(providerId)
+            },
+        )
+    }
+
+    if (showAppearance) {
+        ReadingAppearanceDialog(
+            appearance = appearance,
+            isPdf = state.format == "pdf",
+            onPaper = appearanceStore::setPaper,
+            onFontSize = appearanceStore::setFontSize,
+            onDismiss = { showAppearance = false },
+        )
+    }
+
+    if (visionBlocked) {
+        GlassAlertDialog(
+            onDismissRequest = { visionBlocked = false },
+            title = { Text("Screenshot needs a vision model", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "The default model can't read images. Choose a vision-capable model, or turn on the vision override for it in Settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        visionBlocked = false
+                        onOpenSettings(vm.selectedProviderId)
+                    },
+                ) { Text("Configure model") }
+            },
+            dismissButton = {
+                TextButton(onClick = { visionBlocked = false }) { Text("Close") }
+            },
         )
     }
 
     if (showToc) {
-        androidx.compose.material3.AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showToc = false },
-            title = { Text("Contents") },
+            title = { Text("Contents", style = MaterialTheme.typography.titleLarge) },
             text = {
-                androidx.compose.foundation.lazy.LazyColumn {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                ) {
                     epubHandle?.toc.orEmpty().forEach { entry ->
                         item {
-                            Text(
-                                text = entry.label,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .heightIn(min = 48.dp)
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = "Go to chapter",
+                                    ) {
                                         epubHandle?.goTo(entry.href)
                                         showToc = false
                                     }
                                     .padding(
                                         start = (16 + entry.depth * 12).dp,
-                                        top = 10.dp,
-                                        bottom = 10.dp,
+                                        end = 8.dp,
+                                        top = 8.dp,
+                                        bottom = 8.dp,
                                     ),
-                            )
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    text = entry.label,
+                                    color = palette.ink,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { showToc = false },
-                ) { Text("Close") }
+                TextButton(onClick = { showToc = false }) { Text("Close") }
             },
         )
     }
+}
+
+@Composable
+private fun ReadingAppearanceDialog(
+    appearance: ReadingAppearance,
+    isPdf: Boolean,
+    onPaper: (ReadingPaper) -> Unit,
+    onFontSize: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalGlassColors.current
+    val canChangeFont = !isPdf
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reading appearance", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Paper", style = MaterialTheme.typography.labelLarge)
+                ReadingPaper.entries.forEach { paper ->
+                    val label = when (paper) {
+                        ReadingPaper.System -> "Match system"
+                        ReadingPaper.Parchment -> "Parchment"
+                        ReadingPaper.DarkPaper -> "Dark paper"
+                    }
+                    PromptRadioRow(
+                        label = label,
+                        selected = appearance.paper == paper,
+                        onClick = { onPaper(paper) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Text size", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = {
+                            onFontSize(ReadingAppearance.stepped(appearance.fontSize, -1))
+                        },
+                        enabled = canChangeFont &&
+                            appearance.fontSize > ReadingAppearance.MIN_FONT_SIZE,
+                    ) { Text("Smaller") }
+                    Text(
+                        text = "${(appearance.fontSize * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (canChangeFont) palette.ink else palette.inkMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            onFontSize(ReadingAppearance.stepped(appearance.fontSize, 1))
+                        },
+                        enabled = canChangeFont &&
+                            appearance.fontSize < ReadingAppearance.MAX_FONT_SIZE,
+                    ) { Text("Larger") }
+                }
+                if (isPdf) {
+                    Text(
+                        text = "PDF pages keep the scan's own colours. Paper changes the margins around them; text size applies to EPUB.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.inkMuted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+    )
 }
 
 @Composable
@@ -443,62 +673,93 @@ private fun PromptRadioRow(
     label: String,
     selected: Boolean,
     enabled: Boolean = true,
+    supporting: String? = null,
     onClick: () -> Unit,
 ) {
-    androidx.compose.foundation.layout.Row(
+    val palette = LocalGlassColors.current
+    Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick),
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 4.dp),
     ) {
-        androidx.compose.material3.RadioButton(
+        RadioButton(
             selected = selected,
-            onClick = onClick,
+            onClick = null,
             enabled = enabled,
         )
-        Text(
-            label,
-            color = if (enabled) {
-                androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-            } else {
-                androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+        Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) palette.ink else palette.inkMuted,
+            )
+            if (supporting != null) {
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled) palette.inkMuted else palette.inkMuted.copy(alpha = 0.8f),
+                )
+            }
+        }
     }
 }
 
 /**
  * Global model chooser shown from the reader's top bar. Selecting a provider
  * here sets [com.adipginting.lecturo.chat.ChatSettings]' global selection, which
- * new conversations (from "Ask AI" or the chat tab) are created with.
+ * new conversations (from "Ask AI" or the conversation list) are created with.
+ * The conversation-scoped chooser passes its own [title] and [description].
  */
 @Composable
 internal fun ModelPickerDialog(
-    options: List<ReaderViewModel.ProviderOption>,
+    options: List<ProviderOption>,
     selectedId: String,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
+    title: String = "Default model for new conversations",
+    description: String = "Applies to drafts and new conversations. Existing conversations keep their model.",
+    onConfigure: ((String) -> Unit)? = null,
 ) {
-    androidx.compose.material3.AlertDialog(
+    val palette = LocalGlassColors.current
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Model") },
+        title = {
+            Column {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        },
         text = {
-            androidx.compose.foundation.layout.Column {
-                options.forEach { option ->
+            LazyColumn(modifier = Modifier.widthIn(min = 260.dp).heightIn(max = 320.dp)) {
+                items(options, key = { it.id }) { option ->
                     PromptRadioRow(
                         label = if (option.enabled) {
                             option.label
                         } else {
-                            option.label + " (not configured)"
+                            option.label + " — not set up"
                         },
                         selected = selectedId == option.id,
                         enabled = option.enabled,
+                        supporting = if (option.enabled) null else option.reason,
                     ) { onSelect(option.id) }
                 }
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onConfigure != null) {
+                    TextButton(onClick = { onConfigure(selectedId) }) { Text("Configure") }
+                }
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
         },
     )
 }

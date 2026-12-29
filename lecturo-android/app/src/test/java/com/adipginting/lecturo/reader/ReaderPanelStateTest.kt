@@ -67,4 +67,20 @@ class ReaderPanelStateTest {
         panel.collapse()
         assertEquals(PanelMode.Hidden, panel.mode)
     }
+
+    @Test
+    fun `a snapshot restores the open draft after navigating away`() {
+        panel.openDraft("draft-42")
+        val saved = panel.snapshot()
+        val restored = ReaderPanelState(ReaderPanelState.restore(saved))
+        assertEquals(PanelMode.Draft("draft-42"), restored.mode)
+
+        panel.openConversation("conv-7")
+        assertEquals(
+            PanelMode.Conversation("conv-7"),
+            ReaderPanelState.restore(panel.snapshot()),
+        )
+        assertEquals(PanelMode.Hidden, ReaderPanelState.restore("broken"))
+        assertEquals(PanelMode.Hidden, ReaderPanelState.restore(null))
+    }
 }

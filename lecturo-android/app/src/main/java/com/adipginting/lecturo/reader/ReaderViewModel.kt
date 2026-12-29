@@ -9,7 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.adipginting.lecturo.chat.ChatImages
 import com.adipginting.lecturo.chat.ChatSettings
-import com.adipginting.lecturo.chat.providerDisplayName
+import com.adipginting.lecturo.chat.ProviderOption
+import com.adipginting.lecturo.chat.ProviderReadiness
 import com.adipginting.lecturo.chat.supportsVision
 import com.adipginting.lecturo.AppContainer
 import com.adipginting.lecturo.data.LecturoDatabase
@@ -25,15 +26,18 @@ import com.adipginting.lecturo.domain.shared.DocumentId
 import com.adipginting.lecturo.domain.shared.ProviderId
 import com.adipginting.lecturo.library.BookFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ReaderViewModel(
     app: Application,
     private val docId: String,
@@ -48,13 +52,6 @@ class ReaderViewModel(
         val epubFile: File? = null,
         val epubInitialLocator: String? = null,
         val error: String? = null,
-    )
-
-    /** One entry in the model chooser: provider + configured model. */
-    data class ProviderOption(
-        val id: String,
-        val label: String,
-        val enabled: Boolean,
     )
 
     var uiState by mutableStateOf(UiState())
@@ -84,6 +81,10 @@ class ReaderViewModel(
         private set
     var selectedProviderId by mutableStateOf(ChatSettings.DEFAULT_PROVIDER)
         private set
+    var selectedReadiness by mutableStateOf<ProviderReadiness?>(null)
+        private set
+    var cloudReady by mutableStateOf(false)
+        private set
 
     /**
      * Whether the selected provider + model can read images. Gates the
@@ -102,6 +103,14 @@ class ReaderViewModel(
             chatSettings.selectedProvider.collect { selectedProviderId = it }
         }
         viewModelScope.launch {
+            chatSettings.selectedProvider
+                .flatMapLatest { id -> chatSettings.readinessFlow(id) }
+                .collect { selectedReadiness = it }
+        }
+        viewModelScope.launch {
+            chatSettings.readinessFlow(ChatSettings.LECTURO).collect { cloudReady = it.ready }
+        }
+        viewModelScope.launch {
             combine(chatSettings.selectedProvider, chatSettings.visionOverrides) { provider, overrides ->
                 provider to overrides
             }.collect { (provider, overrides) ->
@@ -110,25 +119,20 @@ class ReaderViewModel(
                 visionSupported = supportsVision(provider, model, overrides)
             }
         }
-        viewModelScope.launch { refreshProviderOptions() }
-    }
-
-    private suspend fun refreshProviderOptions() {
-        val ids = listOf("openai", "kimi", "openrouter", "deepseek", "anthropic", ChatSettings.LECTURO)
-        providerOptions = ids.map { id ->
-            val settings = chatSettings.settingsFor(id).first()
-            val model = settings.model.ifBlank { null }
-            ProviderOption(
-                id = id,
-                label = providerDisplayName(id) + (model?.let { " · $it" } ?: ""),
-                enabled = chatSettings.buildProviderFor(id).isConfigured,
-            )
+        viewModelScope.launch {
+            chatSettings.providerOptionsFlow(PROVIDER_IDS).collect { providerOptions = it }
         }
     }
 
     /** The model chooser sets the global provider new conversations will use. */
     fun selectProvider(id: String) {
         viewModelScope.launch { chatSettings.saveSelected(id) }
+    }
+
+    /** Retries opening the document after an error, with a fresh loading state. */
+    fun retry() {
+        uiState = UiState(loading = true, title = uiState.title, format = uiState.format)
+        viewModelScope.launch { load() }
     }
 
     private suspend fun load() {
@@ -224,5 +228,10 @@ class ReaderViewModel(
         val page = (doc.lastLocator as? Locator.PdfPage)?.number ?: 1
         currentLocator = page.toString()
         return page
+    }
+
+    private companion object {
+        val PROVIDER_IDS =
+            listOf("openai", "kimi", "openrouter", "deepseek", "anthropic", ChatSettings.LECTURO)
     }
 }

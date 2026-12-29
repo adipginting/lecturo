@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.adipginting.lecturo.ui.theme.LocalGlassColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -65,19 +66,20 @@ internal fun ChatImageView(
                 ?: ChatImageState.Missing
         }
     }
+    val palette = LocalGlassColors.current
     when (val current = state) {
         ChatImageState.Loading ->
-            Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+            Box(modifier.background(palette.imagePlaceholder))
 
         ChatImageState.Missing ->
             Box(
-                modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+                modifier = modifier.background(palette.imagePlaceholder),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Image missing",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = palette.inkMuted,
                     modifier = Modifier.padding(4.dp),
                 )
             }

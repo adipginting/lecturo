@@ -25,9 +25,9 @@ sealed interface PanelMode {
  * derives its target from the draft holder and the active conversation, the
  * same sources the panel opened from.
  */
-class ReaderPanelState {
+class ReaderPanelState(initialMode: PanelMode = PanelMode.Hidden) {
 
-    var mode by mutableStateOf<PanelMode>(PanelMode.Hidden)
+    var mode by mutableStateOf<PanelMode>(initialMode)
         private set
 
     val isOpen: Boolean get() = mode != PanelMode.Hidden
@@ -43,5 +43,24 @@ class ReaderPanelState {
 
     private fun show(next: PanelMode) {
         mode = next
+    }
+
+    /** A saveable form of the current mode, for returning from Settings or death. */
+    fun snapshot(): String = when (val current = mode) {
+        PanelMode.Hidden -> "hidden"
+        PanelMode.Chats -> "chats"
+        is PanelMode.Draft -> "draft:${current.id}"
+        is PanelMode.Conversation -> "conversation:${current.id}"
+    }
+
+    companion object {
+        fun restore(raw: String?): PanelMode = when {
+            raw == null || raw == "hidden" -> PanelMode.Hidden
+            raw == "chats" -> PanelMode.Chats
+            raw.startsWith("draft:") -> PanelMode.Draft(raw.removePrefix("draft:"))
+            raw.startsWith("conversation:") ->
+                PanelMode.Conversation(raw.removePrefix("conversation:"))
+            else -> PanelMode.Hidden
+        }
     }
 }

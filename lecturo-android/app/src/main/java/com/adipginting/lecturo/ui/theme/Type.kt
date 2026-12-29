@@ -17,21 +17,22 @@ private val PlusJakartaSans = FontFamily(
 private val Base = Typography()
 
 // Every Material style carries the app's family, so no screen falls back to the
-// platform default.
+// platform default. Titles lean semibold for a printed-book hierarchy; body
+// and small labels stay regular/medium for comfortable reading.
 val Typography = Typography(
-    displayLarge = Base.displayLarge.copy(fontFamily = PlusJakartaSans),
-    displayMedium = Base.displayMedium.copy(fontFamily = PlusJakartaSans),
-    displaySmall = Base.displaySmall.copy(fontFamily = PlusJakartaSans),
-    headlineLarge = Base.headlineLarge.copy(fontFamily = PlusJakartaSans),
-    headlineMedium = Base.headlineMedium.copy(fontFamily = PlusJakartaSans),
-    headlineSmall = Base.headlineSmall.copy(fontFamily = PlusJakartaSans),
-    titleLarge = Base.titleLarge.copy(fontFamily = PlusJakartaSans),
-    titleMedium = Base.titleMedium.copy(fontFamily = PlusJakartaSans),
-    titleSmall = Base.titleSmall.copy(fontFamily = PlusJakartaSans),
+    displayLarge = Base.displayLarge.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.Bold),
+    displayMedium = Base.displayMedium.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.Bold),
+    displaySmall = Base.displaySmall.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.SemiBold),
+    headlineLarge = Base.headlineLarge.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.SemiBold),
+    headlineMedium = Base.headlineMedium.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.SemiBold),
+    headlineSmall = Base.headlineSmall.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.SemiBold),
+    titleLarge = Base.titleLarge.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.SemiBold),
+    titleMedium = Base.titleMedium.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.SemiBold),
+    titleSmall = Base.titleSmall.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.Medium),
     bodyLarge = Base.bodyLarge.copy(fontFamily = PlusJakartaSans),
     bodyMedium = Base.bodyMedium.copy(fontFamily = PlusJakartaSans),
     bodySmall = Base.bodySmall.copy(fontFamily = PlusJakartaSans),
-    labelLarge = Base.labelLarge.copy(fontFamily = PlusJakartaSans),
-    labelMedium = Base.labelMedium.copy(fontFamily = PlusJakartaSans),
-    labelSmall = Base.labelSmall.copy(fontFamily = PlusJakartaSans),
+    labelLarge = Base.labelLarge.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.Medium),
+    labelMedium = Base.labelMedium.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.Medium),
+    labelSmall = Base.labelSmall.copy(fontFamily = PlusJakartaSans, fontWeight = FontWeight.Medium),
 )

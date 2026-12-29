@@ -62,3 +62,8 @@ _Avoid_: Prompt (a prompt is a user-authored chip; a skill is installed and vers
 **Insight**:
 The result of one skill run, attached to the document it was run against.
 _Avoid_: Output, result
+
+UI visual terms (Antiquarian Glass, chrome/panel/overlay/solid tiers,
+reduced-transparency preference, styling) are defined in the repository-wide
+[`docs/design/antiquarian-glass.md`](../docs/design/antiquarian-glass.md); they
+do not change the canonical product vocabulary above.

@@ -3,8 +3,14 @@ package com.adipginting.lecturo.reader
 import android.graphics.RectF
 import android.util.SparseArray
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -33,6 +40,10 @@ import androidx.pdf.selection.Selection
 import androidx.pdf.selection.SelectionMenuComponent
 import androidx.pdf.selection.model.TextSelection
 import androidx.pdf.view.PdfView
+import com.adipginting.lecturo.ui.theme.LocalGlassColors
+import com.adipginting.lecturo.ui.theme.GlassEmptyState
+import com.adipginting.lecturo.ui.theme.GlassLoadingIndicator
+import com.adipginting.lecturo.ui.theme.GlassTonalButton
 import java.io.File
 
 /**
@@ -56,6 +67,7 @@ internal class PdfReaderHandle internal constructor(private val clear: () -> Uni
 internal fun PdfReaderView(
     file: File,
     initialPage: Int,
+    appearance: ReadingAppearance = ReadingAppearance(),
     onPageChanged: (Int) -> Unit,
     onAskAi: (String) -> Unit,
     onSelectionActive: (Boolean) -> Unit = {},
@@ -63,19 +75,24 @@ internal fun PdfReaderView(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val palette = LocalGlassColors.current
+    val reading = readingPalette(appearance, palette.isDark)
     var document by remember(file) { mutableStateOf<PdfDocument?>(null) }
     var error by remember(file) { mutableStateOf<String?>(null) }
+    var retryKey by remember(file) { mutableStateOf(0) }
 
     /** Where each visible page sits in the viewer, and at what zoom. */
     val pageFrames = remember { mutableStateMapOf<Int, RectF>() }
     var zoom by remember { mutableFloatStateOf(1f) }
     var selectedBounds by remember(file) { mutableStateOf<SelectionBounds?>(null) }
 
-    LaunchedEffect(file) {
+    LaunchedEffect(file, retryKey) {
         error = null
         runCatching { SandboxedPdfLoader(context).openDocument(file.toUri()) }
             .onSuccess { document = it }
-            .onFailure { error = "This PDF could not be opened." }
+            .onFailure {
+                error = "The file's contents couldn't be read as a PDF. Retry, or go back and choose another document."
+            }
     }
     DisposableEffect(document) {
         val open = document
@@ -92,8 +109,30 @@ internal fun PdfReaderView(
 
     val doc = document
     if (doc == null) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        Box(
+            modifier = modifier.fillMaxSize().background(reading.surround),
+            contentAlignment = Alignment.Center,
+        ) {
+            val problem = error
+            if (problem != null) {
+                GlassEmptyState(
+                    icon = Icons.Filled.Warning,
+                    title = "This PDF couldn't be opened",
+                    message = problem,
+                    action = {
+                        GlassTonalButton(onClick = { retryKey++ }) { Text("Retry") }
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .widthIn(max = 460.dp)
+                        .fillMaxWidth(),
+                )
+            } else {
+                GlassLoadingIndicator(
+                    label = "Opening PDF",
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
         }
         return
     }
@@ -109,11 +148,13 @@ internal fun PdfReaderView(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().background(reading.surround)) {
+        Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 PdfView(ctx).apply {
+                    setBackgroundColor(reading.paper.toArgb())
                     val pdfView = this
                     addOnViewportChangedListener(
                         object : PdfView.OnViewportChangedListener {
@@ -180,6 +221,7 @@ internal fun PdfReaderView(
                 }
             },
             update = { view ->
+                view.setBackgroundColor(reading.paper.toArgb())
                 if (applied[0] !== doc) {
                     view.pdfDocument = doc
                     view.scrollToPage(startPage.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)))
@@ -197,6 +239,7 @@ internal fun PdfReaderView(
         // that runs past a page boundary keeps the end that is still visible.
         selectedStart?.let { SelectionHandle(it.x, it.y, HandleSide.Start) }
         selectedEnd?.let { SelectionHandle(it.x, it.y, HandleSide.End) }
+        }
     }
 }
 
@@ -219,8 +262,9 @@ private enum class HandleSide { Start, End }
  */
 @Composable
 private fun SelectionHandle(x: Float, y: Float, side: HandleSide) {
-    val pickerColor = MaterialTheme.colorScheme.primary
-    val pickerOnColor = MaterialTheme.colorScheme.onPrimary
+    val palette = LocalGlassColors.current
+    val pickerColor = palette.inkAccent
+    val pickerOnColor = palette.onWax
     Canvas(modifier = Modifier.fillMaxSize()) {
         // The handle stands just outside the text: on the edge itself it would
         // sit on the first or last letter. The knob leans the same way, which
@@ -230,6 +274,12 @@ private fun SelectionHandle(x: Float, y: Float, side: HandleSide) {
         val foot = radius * 1.6f
         val stand = x + outward * radius
         val knob = Offset(x = stand, y = y + foot)
+        // A soft halo seats the picker on any page tone, glossy like a glass bead.
+        drawCircle(
+            color = pickerColor.copy(alpha = 0.18f),
+            radius = radius * 1.9f,
+            center = knob,
+        )
         drawLine(
             color = pickerColor,
             start = Offset(stand, y - 8.dp.toPx()),
@@ -244,6 +294,11 @@ private fun SelectionHandle(x: Float, y: Float, side: HandleSide) {
             radius = radius,
             center = knob,
             style = Stroke(width = 1.5.dp.toPx()),
+        )
+        drawCircle(
+            color = pickerOnColor.copy(alpha = 0.75f),
+            radius = radius * 0.30f,
+            center = Offset(knob.x - radius * 0.32f, knob.y - radius * 0.32f),
         )
     }
 }
