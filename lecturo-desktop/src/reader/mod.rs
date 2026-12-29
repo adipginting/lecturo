@@ -132,3 +132,94 @@ pub fn crop_png(png: &[u8], rect: &NormalizedRect) -> Result<Vec<u8>> {
         .context("encoding cropped PNG")?;
     Ok(output)
 }
+
+/// Word indices on a rendered PDF page that match an in-document search query.
+/// Every whitespace-separated term must appear somewhere on the page; all words
+/// containing any term are highlighted.
+pub fn search_word_indices(words: &[PdfWord], query: &str) -> Vec<usize> {
+    let terms: Vec<String> = query
+        .split_whitespace()
+        .map(|term| term.to_lowercase())
+        .collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let page_text = words
+        .iter()
+        .map(|word| word.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !terms.iter().all(|term| page_text.contains(term)) {
+        return Vec::new();
+    }
+    words
+        .iter()
+        .enumerate()
+        .filter(|(_, word)| {
+            let lower = word.text.to_lowercase();
+            terms.iter().any(|term| lower.contains(term))
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Splits an EPUB chapter into readable paragraphs (one per blank-line block,
+/// trimming and joining wrapped lines).
+pub fn chapter_paragraphs(text: &str) -> Vec<String> {
+    text.split("\n\n")
+        .map(|paragraph| {
+            paragraph
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|paragraph| !paragraph.is_empty())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn word(text: &str, x: f32, y: f32) -> PdfWord {
+        PdfWord {
+            text: text.to_owned(),
+            x,
+            y,
+            width: 0.1,
+            height: 0.02,
+        }
+    }
+
+    #[test]
+    fn search_matches_terms_on_the_page_and_ignores_missing_terms() {
+        let words = vec![
+            word("Knowledge", 0.1, 0.1),
+            word("is", 0.2, 0.1),
+            word("power", 0.3, 0.1),
+            word("knowledge", 0.1, 0.2),
+        ];
+        assert_eq!(search_word_indices(&words, "knowledge"), vec![0, 3]);
+        assert_eq!(
+            search_word_indices(&words, "KNOWLEDGE power"),
+            vec![0, 2, 3]
+        );
+        assert!(search_word_indices(&words, "knowledge zebra").is_empty());
+        assert!(search_word_indices(&words, "   ").is_empty());
+    }
+
+    #[test]
+    fn chapter_paragraphs_split_blocks_and_join_wrapped_lines() {
+        let text = "First line\ncontinued line.\n\n  Second paragraph.\n\n\nThird.  \n";
+        assert_eq!(
+            chapter_paragraphs(text),
+            vec![
+                "First line continued line.".to_owned(),
+                "Second paragraph.".to_owned(),
+                "Third.".to_owned()
+            ]
+        );
+    }
+}

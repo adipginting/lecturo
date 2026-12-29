@@ -44,6 +44,26 @@ pub fn cover_path(covers_dir: &Path, document_id: &str) -> PathBuf {
     covers_dir.join(cover_file_name(document_id))
 }
 
+/// Marker file recording that a document has no determinable cover (or that
+/// cover extraction failed), so the library never re-runs PDFium work for it.
+pub fn negative_cover_path(covers_dir: &Path, document_id: &str) -> PathBuf {
+    covers_dir.join(format!("{}.no-cover", cover_file_name(document_id)))
+}
+
+/// Whether a negative cover result is cached for this document.
+pub fn has_negative_cover(covers_dir: &Path, document_id: &str) -> bool {
+    negative_cover_path(covers_dir, document_id).is_file()
+}
+
+/// Caches a negative cover result for this document.
+pub fn mark_negative_cover(covers_dir: &Path, document_id: &str) -> Result<()> {
+    fs::create_dir_all(covers_dir)
+        .with_context(|| format!("creating cover directory {}", covers_dir.display()))?;
+    fs::write(negative_cover_path(covers_dir, document_id), b"no-cover")
+        .with_context(|| format!("writing negative cover marker for {document_id}"))?;
+    Ok(())
+}
+
 /// Reads a cached cover when one exists and is non-empty.
 pub fn load_cached_cover(cache_path: &Path) -> Option<Vec<u8>> {
     let bytes = fs::read(cache_path).ok()?;
@@ -257,6 +277,19 @@ mod tests {
             None
         );
         assert!(!path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn negative_cover_markers_are_cached_per_document() {
+        let dir = temp_dir("negative");
+        let covers_dir = dir.join("covers");
+        assert!(!has_negative_cover(&covers_dir, "book-a"));
+        mark_negative_cover(&covers_dir, "book-a").expect("mark negative");
+        assert!(has_negative_cover(&covers_dir, "book-a"));
+        assert!(!has_negative_cover(&covers_dir, "book-b"));
+        // A negative marker never masquerades as a cover image.
+        assert_eq!(load_cached_cover(&cover_path(&covers_dir, "book-a")), None);
         let _ = fs::remove_dir_all(&dir);
     }
 

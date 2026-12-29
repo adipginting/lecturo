@@ -15,6 +15,10 @@
 > message" are history. Everything else — reading, sources, remote libraries,
 > skills, covers — still stands.
 
+> **UI update.** The desktop now uses Antiquarian Glass with opaque vellum
+> sheets (Q22); see [`design.md`](design.md) and the shared
+> [`docs/design/antiquarian-glass.md`](../../docs/design/antiquarian-glass.md).
+
 Purpose of this document: enough detail to generate a **desktop version** of
 lecturo without reference to the Android codebase. It describes *what* the app
 does and the settled design decisions; platform-specific choices (UI toolkit,

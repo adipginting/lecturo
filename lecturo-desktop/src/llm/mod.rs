@@ -18,6 +18,7 @@ pub(crate) mod wire;
 #[cfg(test)]
 pub(crate) mod test_support;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -44,6 +45,22 @@ pub trait StreamingChatClient: ChatClient {
         request: &ChatRequest,
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<ChatReply>;
+
+    /// Streaming with an optional cancellation flag. Implementations check the
+    /// flag between stream chunks and stop promptly; the default implementation
+    /// refuses to start when already cancelled and otherwise falls back to
+    /// [`Self::complete_streaming`].
+    fn complete_streaming_cancellable(
+        &self,
+        request: &ChatRequest,
+        on_delta: &mut dyn FnMut(&str),
+        cancel: Option<&AtomicBool>,
+    ) -> Result<ChatReply> {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            anyhow::bail!("Stopped.");
+        }
+        self.complete_streaming(request, on_delta)
+    }
 }
 
 /// The blocking `ChatClient` for a catalogue provider.

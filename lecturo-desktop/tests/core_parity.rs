@@ -557,6 +557,7 @@ fn settings_roundtrip_threshold_math_vision_and_api_keys() {
     assert_eq!(loaded.active_provider, "deepseek");
     assert!(loaded.context_threshold.is_none());
     assert!(loaded.typeset_formulas);
+    assert!(loaded.glass_effects);
     assert!(loaded.vision_overrides.is_empty());
     assert_eq!(loaded.zotero_base_url, "https://api.zotero.org");
     assert!(loaded.calibre_url.is_none());
@@ -578,6 +579,13 @@ fn settings_roundtrip_threshold_math_vision_and_api_keys() {
     assert!(!settings.load().unwrap().typeset_formulas);
     settings.set_typeset_formulas(true).unwrap();
     assert!(settings.load().unwrap().typeset_formulas);
+
+    // Glass effects / Reduce transparency persists independently of the rest.
+    assert!(settings.load().unwrap().glass_effects);
+    settings.set_glass_effects(false).unwrap();
+    assert!(!settings.load().unwrap().glass_effects);
+    settings.set_glass_effects(true).unwrap();
+    assert!(settings.load().unwrap().glass_effects);
 
     let overrides = HashMap::from([("openai/gpt-4o".to_owned(), false)]);
     settings.set_vision_overrides(&overrides).unwrap();
@@ -619,6 +627,7 @@ fn settings_roundtrip_threshold_math_vision_and_api_keys() {
     to_save.active_provider = "openai".into();
     to_save.context_threshold = Some(777);
     to_save.typeset_formulas = false;
+    to_save.glass_effects = false;
     to_save.calibre_url = Some("http://calibre2.local".into());
     to_save.marketplace_url = Some("https://skills2.example/catalog.json".into());
     to_save.vision_overrides.insert("kimi/k2".into(), true);
@@ -635,6 +644,7 @@ fn settings_roundtrip_threshold_math_vision_and_api_keys() {
     assert_eq!(reloaded.active_provider, "openai");
     assert_eq!(reloaded.context_threshold, Some(777));
     assert!(!reloaded.typeset_formulas);
+    assert!(!reloaded.glass_effects);
     assert_eq!(
         reloaded.calibre_url.as_deref(),
         Some("http://calibre2.local")

@@ -142,6 +142,7 @@ pub(crate) fn complete_streaming(
     request: &ChatRequest,
     options: &ChatOptions,
     on_delta: &mut dyn FnMut(&str),
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<ChatReply> {
     let image = request_image(request)?;
     let body = build_body(request, image.as_ref(), options, true);
@@ -172,6 +173,9 @@ pub(crate) fn complete_streaming(
     let mut prompt_tokens = None;
     let mut completion_tokens = None;
     read_sse(&mut response, &mut |event| {
+        if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
+            anyhow::bail!("Stopped.");
+        }
         let data = event.data.trim();
         if data.is_empty() {
             return Ok(SseStep::Continue);
@@ -255,7 +259,18 @@ impl AnthropicChatClient {
         options: &ChatOptions,
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<ChatReply> {
-        complete_streaming(&self.client, request, options, on_delta)
+        complete_streaming(&self.client, request, options, on_delta, None)
+    }
+
+    /// Streaming completion that stops at the next chunk when `cancel` is set.
+    pub fn complete_streaming_with_cancel(
+        &self,
+        request: &ChatRequest,
+        options: &ChatOptions,
+        on_delta: &mut dyn FnMut(&str),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<ChatReply> {
+        complete_streaming(&self.client, request, options, on_delta, cancel)
     }
 
     /// A streaming completion with default options.
@@ -292,6 +307,21 @@ impl super::StreamingChatClient for AnthropicChatClient {
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<ChatReply> {
         AnthropicChatClient::complete_streaming(self, request, on_delta)
+    }
+
+    fn complete_streaming_cancellable(
+        &self,
+        request: &ChatRequest,
+        on_delta: &mut dyn FnMut(&str),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<ChatReply> {
+        AnthropicChatClient::complete_streaming_with_cancel(
+            self,
+            request,
+            &ChatOptions::default(),
+            on_delta,
+            cancel,
+        )
     }
 }
 

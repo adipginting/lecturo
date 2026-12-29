@@ -68,19 +68,28 @@ so old data is never opened or modified.)
 - `LECTURO_START` — development aid to open a particular screen/state:
   `library`, `settings`, `skills`, `chats`, `drafts`, `reader`, `reader-chat`,
   `draft-chat`, `conversation`, `panel`, `calibre`, `zotero`.
+- `LECTURO_REDUCE_TRANSPARENCY=1` or `LECTURO_GLASS=0` — force the solid
+  (reduced-transparency) Antiquarian Glass fallback for this run without
+  changing the persisted **Settings → Appearance → Reduce transparency**
+  preference (`glass_effects`, default on; the shared design contract calls
+  this the Glass effects / Reduce transparency toggle). `LECTURO_GLASS=1` does
+  not override an explicit reduce request.
 
 ## Tests
 
-`cargo test -p lecturo-desktop` runs:
+`cargo test -p lecturo-desktop` runs **122 tests**:
 
-- crate unit tests (provider clients/SSE/streaming, reader/covers/remote/fetch,
-  Markdown/TeX, settings/panel helpers, application logic);
+- 95 crate unit tests (provider clients/SSE/streaming, reader/covers/remote/
+  fetch, Markdown/TeX, editor cursor/selection/undo, settings/dirty state,
+  window bounds/geometry, composited and opaque contrast tokens, cover
+  negative-cache, PDF search, EPUB paragraphs, provider readiness, search
+  matching, streaming cancellation, application logic);
 - `tests/vertical_slice.rs` (SQLite, imports, secrets, PDFium PDF render/select/
   crop, EPUB, chat flow, HTTP client);
 - `tests/core_parity.rs` (v1→v2 migration, prompts, title preservation,
   auto-compaction, settings, skills, provenance);
 - `tests/ui_parity.rs` (streaming deltas, retry without duplicate turn, prompt
-  snapshots).
+  snapshots, and the current UI state contracts).
 
 Shared domain fixture tests live in `crates/lecturo-domain` (run with
 `cargo test -p lecturo-domain`); all clients use the fixture vectors in
@@ -93,9 +102,13 @@ and Zotero (`:8801`); set the URLs in Settings → Servers to exercise the remot
 tabs without a live account. Skills can be tested by serving an HTTP JSON
 catalog and setting the marketplace URL in Settings.
 
-## Design sync
+## Design sync (historical layout boards)
 
-`docs/penpot/` rebuilds the desktop boards in Penpot over the MCP server:
+The current visual language is Antiquarian Glass (`design.md` and the shared
+`docs/design/antiquarian-glass.md`), implemented in `src/ui/theme.rs`,
+`backdrop.rs`, and `widgets.rs`. `docs/penpot/` rebuilds the earlier desktop
+layout boards in Penpot over the MCP server; those boards are historical
+references and may not match the current Antiquarian surface treatment.
 
 ```sh
 python3 docs/penpot/create_desktop_boards.py

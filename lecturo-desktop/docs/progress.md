@@ -590,6 +590,32 @@ so anything unstyled (and every popup) rendered in Inter. Replaced it with a
 Jakarta Sans`, and a `Window` style for the same. The reading surface keeps
 Source Serif 4.
 
+### 2026-12-30 — Antiquarian Glass + desktop operability hardening (Rust/GPUI)
+
+The shipped Rust + GPUI desktop now uses the shared **Antiquarian Glass**
+system (`theme.rs`, `backdrop.rs`, `widgets.rs`): a static candlelit leather
+desk, dark leather-glass chrome, lamplit overlays, solid parchment content and
+the Q22 **opaque vellum** material decision for cards/reading sheets (double
+tooled inner frames, stronger paper gradients, visible page-stack edge
+shadows). All shadow tokens were audited to warm umber/espresso + beige page
+edges; a green/teal cast from RGB tokens passed through the RGBA helper was
+fixed and the forest backdrop pool reduced to a faint corner note.
+
+The same pass closed all seven P1 and the loop-blocking P2 Impeccable findings:
+keyboard focus/roles/tab traversal and shortcuts, a cursor/selection/undo/
+clipboard editor (`ui/editor.rs`), copy actions and clickable links, persisted
+unsent composer drafts and settings dirty guards, PDF fit-width/zoom/page-jump/
+search, EPUB paragraph/Shift-click range selection, unified destructive
+confirmation modals, Stop-streaming and pinned auto-scroll, grouped Settings
+with dropdowns/searchable models, plain-language errors, window title/app_id/
+bounds clamping, provider readiness, worker-thread covers, anchored alerts,
+library/chats search, Help/shortcuts/glossary, and composited contrast tests.
+
+Verification: `cargo fmt --all -- --check`, clippy `-D warnings`, **122 tests**
+(95 unit + 14 core parity + 6 UI parity + 7 vertical slice), `cargo build`, and
+X11 smoke launch. Native Wayland visual checks and automated input simulation
+remain unverified in the sandbox. P3 polish findings are deferred.
+
 ## Decisions & conventions
 
 - No DI container: `App.axaml.cs` is the manual composition root.

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use gpui::{img, FontWeight, ObjectFit};
 
+use super::widgets::FocusableControl;
 use super::*;
 use crate::covers;
 use crate::fetch;
@@ -32,43 +33,89 @@ impl DesktopApp {
             .filter(|document| self.library.is_missing(document))
             .map(|document| document.id.clone())
             .collect();
-        self.cover_paths.clear();
+        self.cover_paths
+            .retain(|id, path| path.is_file() && self.documents.iter().any(|doc| &doc.id == id));
         let _ = std::fs::create_dir_all(&self.covers_dir);
-        let documents = self.documents.clone();
-        for document in &documents {
+        let mut requested = Vec::new();
+        for document in &self.documents {
             if self.missing_docs.contains(&document.id) {
                 continue;
             }
-            let path = covers::cover_path(&self.covers_dir, &document.id);
-            if covers::load_cached_cover(&path).is_none() {
-                let Ok(bytes) = self.library.read_bytes(document) else {
-                    continue;
-                };
-                if document.format == DocumentFormat::Pdf && self.ensure_pdf_engine().is_err() {
-                    continue;
-                }
-                let engine = if document.format == DocumentFormat::Pdf {
-                    self.pdf_engine.as_ref()
-                } else {
-                    None
-                };
-                if covers::ensure_cover(
-                    &self.covers_dir,
-                    &document.id,
-                    &bytes,
-                    document.format,
-                    engine,
-                )
-                .is_err()
-                {
-                    continue;
-                }
+            if self.cover_paths.contains_key(&document.id) {
+                continue;
             }
+            let path = covers::cover_path(&self.covers_dir, &document.id);
             if path.is_file() {
                 self.cover_paths.insert(document.id.clone(), path);
+                continue;
+            }
+            if self.cover_negatives.contains(&document.id)
+                || covers::has_negative_cover(&self.covers_dir, &document.id)
+            {
+                self.cover_negatives.insert(document.id.clone());
+                continue;
+            }
+            if self.cover_requests.insert(document.id.clone()) {
+                requested.push(document.clone());
             }
         }
+        if !requested.is_empty() {
+            // PDFium rendering and document I/O run on a worker thread; the UI
+            // shows tinted initial placeholders until covers arrive.
+            let library = Arc::clone(&self.library);
+            let tx = self.task_tx.clone();
+            let covers_dir = self.covers_dir.clone();
+            std::thread::spawn(move || {
+                let mut ready = Vec::new();
+                let mut negatives = Vec::new();
+                let mut engine: Option<PdfEngine> = None;
+                for document in requested {
+                    let computed = (|| -> anyhow::Result<Option<std::path::PathBuf>> {
+                        let bytes = library.read_bytes(&document)?;
+                        if document.format == DocumentFormat::Pdf && engine.is_none() {
+                            engine = Some(PdfEngine::load()?);
+                        }
+                        let Some(png) =
+                            covers::render_cover_png(&bytes, document.format, engine.as_ref())?
+                        else {
+                            return Ok(None);
+                        };
+                        let path = covers::cover_path(&covers_dir, &document.id);
+                        std::fs::create_dir_all(&covers_dir)?;
+                        std::fs::write(&path, png)?;
+                        Ok(Some(path))
+                    })();
+                    match computed {
+                        Ok(Some(path)) => ready.push((document.id.clone(), path)),
+                        _ => {
+                            let _ = covers::mark_negative_cover(&covers_dir, &document.id);
+                            negatives.push(document.id.clone());
+                        }
+                    }
+                }
+                let _ = tx.send(TaskMessage::CoversDone { ready, negatives });
+            });
+        }
         self.downloaded_keys = self.catalog.downloaded_keys().unwrap_or_default();
+    }
+
+    pub(super) fn finish_covers(
+        &mut self,
+        ready: Vec<(String, PathBuf)>,
+        negatives: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        for (id, path) in ready {
+            self.cover_requests.remove(&id);
+            if path.is_file() {
+                self.cover_paths.insert(id, path);
+            }
+        }
+        for id in negatives {
+            self.cover_requests.remove(&id);
+            self.cover_negatives.insert(id);
+        }
+        cx.notify();
     }
 
     /// Opens a library document in the reader, clearing and collapsing the
@@ -84,7 +131,11 @@ impl DesktopApp {
         self.load_document_into_reader(document);
         self.screen = Screen::Reader;
         self.active_field = None;
+        self.editor = None;
+        self.status.clear();
+        self.toast = None;
         self.refresh_library();
+        self.focus_after_render("reader-page");
         cx.notify();
     }
 
@@ -131,12 +182,16 @@ impl DesktopApp {
         match result {
             Ok(documents) => {
                 let count = documents.len();
-                self.library_status = format!("Imported {count} document(s).");
+                let message = format!("Imported {count} document(s).");
+                self.library_status = message.clone();
+                self.notify_success(message);
                 self.refresh_library();
             }
             Err(error) => {
-                self.library_status = format!("Import failed: {error}");
-                self.status = format!("Import failed: {error}");
+                let plain = util::user_error(&error);
+                let text = format!("Import failed: {plain}");
+                self.library_status = text.clone();
+                self.notify_error(text, Some(error));
             }
         }
         cx.notify();
@@ -150,6 +205,7 @@ impl DesktopApp {
             return;
         }
         self.library_path.clear();
+        self.reload_editor_from_field();
         self.spawn_import_paths(vec![PathBuf::from(path)], cx);
         cx.notify();
     }
@@ -199,6 +255,7 @@ impl DesktopApp {
             }
         };
         self.library_url.clear();
+        self.reload_editor_from_field();
         self.spawn_url_import(url, cx);
         cx.notify();
     }
@@ -213,12 +270,15 @@ impl DesktopApp {
         match result {
             Ok(document) => {
                 let title = document.title.clone();
-                self.library_status = format!("Downloaded “{title}”.");
+                let message = format!("Downloaded “{title}”.");
+                self.library_status = message.clone();
+                self.notify_success(message);
                 self.refresh_library();
             }
             Err(error) => {
-                self.library_status = format!("Download failed: {error}");
-                self.status = format!("Download failed: {error}");
+                let text = format!("Download failed: {}", util::user_error(&error));
+                self.library_status = text.clone();
+                self.notify_error(text, Some(error));
             }
         }
         cx.notify();
@@ -226,13 +286,12 @@ impl DesktopApp {
 
     // ---- Delete -----------------------------------------------------------
 
-    pub(super) fn confirm_delete_document(&mut self, cx: &mut Context<Self>) {
-        let Some(document) = self.confirm_delete.take() else {
-            return;
-        };
+    pub(super) fn perform_delete_document(&mut self, document: Document, cx: &mut Context<Self>) {
         match self.library.delete(&document) {
             Ok(()) => {
-                self.library_status = format!("Removed “{}”.", document.title);
+                let message = format!("Removed “{}”.", document.title);
+                self.library_status = message.clone();
+                self.notify_success(message);
                 if self
                     .selected_doc
                     .as_ref()
@@ -244,20 +303,27 @@ impl DesktopApp {
                 self.refresh_chat_lists();
             }
             Err(error) => {
-                self.library_status = format!("Could not delete “{}”: {error:#}", document.title);
+                let text = format!(
+                    "Could not delete “{}”: {}",
+                    document.title,
+                    util::user_error(&format!("{error:#}"))
+                );
+                self.library_status = text.clone();
+                self.notify_error(text, Some(format!("{error:#}")));
             }
         }
         cx.notify();
     }
 
-    pub(super) fn cancel_delete_document(&mut self, cx: &mut Context<Self>) {
-        self.confirm_delete = None;
-        cx.notify();
-    }
-
     pub(super) fn request_delete_document(&mut self, document: Document, cx: &mut Context<Self>) {
-        self.confirm_delete = Some(document);
-        cx.notify();
+        let title = document.title.clone();
+        self.ask_confirm(
+            format!("Delete “{title}”?"),
+            "The app's copy of this book is removed. Its conversations stay in Chats. This can't be undone.",
+            "Delete document",
+            ConfirmAction::DeleteDocument(document),
+            cx,
+        );
     }
 
     // ---- Remote libraries -------------------------------------------------
@@ -305,6 +371,7 @@ impl DesktopApp {
     pub(super) fn select_library_tab(&mut self, tab: LibraryTab, cx: &mut Context<Self>) {
         self.tab = tab;
         self.active_field = None;
+        self.editor = None;
         self.remote_items.clear();
         self.remote_stack.clear();
         self.remote_catalog_url = None;
@@ -421,7 +488,11 @@ impl DesktopApp {
             }
             Err(error) => {
                 self.remote_items.clear();
-                self.remote_status = format!("Could not reach {}: {error}", tab.title());
+                self.remote_status = format!(
+                    "Could not reach {}: {}",
+                    tab.title(),
+                    util::user_error(&error)
+                );
             }
         }
         cx.notify();
@@ -508,12 +579,15 @@ impl DesktopApp {
         }
         match result {
             Ok(document) => {
-                self.remote_status = format!("Downloaded “{}”.", document.title);
+                let message = format!("Downloaded “{}”.", document.title);
+                self.remote_status = message.clone();
+                self.notify_success(message);
                 self.refresh_library();
                 self.open_document_from_library(&document.id, cx);
             }
             Err(error) => {
-                self.remote_status = format!("Download failed: {error}");
+                self.remote_status = format!("Download failed: {}", util::user_error(&error));
+                self.notify_error(self.remote_status.clone(), Some(error));
             }
         }
         cx.notify();
@@ -558,12 +632,16 @@ impl DesktopApp {
             .pb(px(14.0));
         for (tab, key) in tabs {
             let selected = self.tab == tab;
+            let control_key = format!("library-tab-{key}");
+            let handle = self.focus_handle_for(&control_key, cx);
             row = row.child(
                 widgets::chip(
                     SharedString::from(format!("library-tab-{key}")),
                     tab.title(),
                     selected,
                 )
+                .control_focus(&handle, format!("Show {} library", tab.title()), Role::Tab)
+                .aria_selected(selected)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.select_library_tab(tab, cx);
                 })),
@@ -573,6 +651,7 @@ impl DesktopApp {
     }
 
     fn render_local_library(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = self.look();
         let mut content = div()
             .id("library-local-scroll")
             .flex()
@@ -584,77 +663,83 @@ impl DesktopApp {
             .px(px(28.0))
             .pb(px(24.0));
 
-        if let Some(document) = &self.confirm_delete {
-            let title = document.title.clone();
-            content = content.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .p_4()
-                    .rounded(px(14.0))
-                    .bg(rgb(theme::ERROR_CONTAINER))
-                    .text_color(rgb(theme::ON_ERROR_CONTAINER))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_size(px(14.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(format!("Delete “{title}”?")),
-                            )
-                            .child(div().text_size(px(12.0)).child(
-                                "The app-owned copy is removed. Its conversations stay in Chats.",
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .child(widgets::ghost_button("delete-cancel", "Cancel").on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.cancel_delete_document(cx);
-                                }),
-                            ))
-                            .child(
-                                widgets::primary_button("delete-confirm", "Delete").on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.confirm_delete_document(cx);
-                                    }),
-                                ),
-                            ),
-                    ),
-            );
-        }
+        let busy = self.library_busy;
+        let files_handle = self.focus_handle_for("library-import-files", cx);
+        let path_handle = self.focus_handle_for("library-import-path", cx);
+        let download_handle = self.focus_handle_for("library-download-url", cx);
 
-        let mut import_card = widgets::panel_card()
-            .child(
-                div()
-                    .text_size(px(10.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(theme::ON_SURFACE_VARIANT))
-                    .child("ADD DOCUMENTS"),
-            )
+        let files_button = if busy {
+            widgets::disabled_button("library-import-files", "Import files…")
+        } else {
+            widgets::primary_button("library-import-files", "Import files…").on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.pick_import_files(cx);
+                },
+            ))
+        };
+        let files_button = files_button.control_focus(
+            &files_handle,
+            if busy {
+                "Import is already running"
+            } else {
+                "Import PDF or EPUB files from disk"
+            },
+            Role::Button,
+        );
+
+        let path_ready = !self.library_path.trim().is_empty() && !busy;
+        let path_button = if path_ready {
+            widgets::ghost_button("library-import-path", "Import path").on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.import_path_from_field(cx);
+                },
+            ))
+        } else {
+            widgets::disabled_button("library-import-path", "Import path")
+        };
+        let path_button = path_button.control_focus(
+            &path_handle,
+            if busy {
+                "Import is already running"
+            } else if self.library_path.trim().is_empty() {
+                "Paste a PDF or EPUB path to enable import"
+            } else {
+                "Import the typed path"
+            },
+            Role::Button,
+        );
+
+        let url_ready = !self.library_url.trim().is_empty() && !busy;
+        let url_button = if url_ready {
+            widgets::primary_button("library-download-url", "Download").on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.import_url_from_field(cx);
+                },
+            ))
+        } else {
+            widgets::disabled_button("library-download-url", "Download")
+        };
+        let url_button = url_button.control_focus(
+            &download_handle,
+            if busy {
+                "An import is already running"
+            } else if self.library_url.trim().is_empty() {
+                "Paste a document URL to enable download"
+            } else {
+                "Download the document from the URL"
+            },
+            Role::Button,
+        );
+
+        let mut import_card = widgets::panel_card(look)
+            .child(widgets::eyebrow("ADD DOCUMENTS"))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(
-                        widgets::primary_button("library-import-files", "Import files…").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.pick_import_files(cx);
-                            }),
-                        ),
-                    )
+                    .child(files_button)
                     .child(div().flex_1().min_w(px(0.0)).child(self.field_view(
                         cx,
                         Field::LibraryPath,
@@ -662,13 +747,7 @@ impl DesktopApp {
                         "…or paste a PDF/EPUB path",
                         36.0,
                     )))
-                    .child(
-                        widgets::ghost_button("library-import-path", "Import path").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.import_path_from_field(cx);
-                            }),
-                        ),
-                    ),
+                    .child(path_button),
             )
             .child(
                 div()
@@ -683,23 +762,93 @@ impl DesktopApp {
                         "Paste a document URL (PDF or EPUB)…",
                         36.0,
                     )))
-                    .child(
-                        widgets::primary_button("library-download-url", "Download").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.import_url_from_field(cx);
-                            }),
-                        ),
-                    ),
-            );
+                    .child(url_button),
+            )
+            .child(widgets::meta(if busy {
+                "An import or download is running — buttons are paused until it finishes."
+            } else if !self.library_path.trim().is_empty() || !self.library_url.trim().is_empty() {
+                "Press Enter in a field to import immediately."
+            } else {
+                "You can also drop PDF or EPUB files anywhere on this window."
+            }));
         if !self.library_status.is_empty() {
             let error = util::looks_like_error(&self.library_status)
                 || self
                     .library_status
                     .starts_with("An import is already running.");
-            import_card = import_card.child(widgets::notice(&self.library_status, error));
+            import_card = import_card.child(widgets::notice(&self.library_status, error, look));
         }
         content = content.child(import_card);
 
+        // Local search and sort.
+        let search_handle = self.focus_handle_for("field/library-search", cx);
+        let _ = search_handle;
+        let recent_handle = self.focus_handle_for("library-sort-recent", cx);
+        let title_handle = self.focus_handle_for("library-sort-title", cx);
+        let clear_handle = self.focus_handle_for("library-clear-search", cx);
+        let mut search_row = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(div().flex_1().min_w(px(0.0)).child(self.field_view(
+                cx,
+                Field::LibrarySearch,
+                &self.library_search,
+                "Search your library by title or format…",
+                36.0,
+            )))
+            .child(widgets::chrome_meta("Sort"))
+            .child(
+                widgets::chip(
+                    "library-sort-recent",
+                    util::LibrarySort::Recent.label(),
+                    self.library_sort == util::LibrarySort::Recent,
+                )
+                .control_focus(
+                    &recent_handle,
+                    "Sort by most recently updated",
+                    Role::Button,
+                )
+                .aria_selected(self.library_sort == util::LibrarySort::Recent)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.library_sort = util::LibrarySort::Recent;
+                    cx.notify();
+                })),
+            )
+            .child(
+                widgets::chip(
+                    "library-sort-title",
+                    util::LibrarySort::Title.label(),
+                    self.library_sort == util::LibrarySort::Title,
+                )
+                .control_focus(&title_handle, "Sort by title A to Z", Role::Button)
+                .aria_selected(self.library_sort == util::LibrarySort::Title)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.library_sort = util::LibrarySort::Title;
+                    cx.notify();
+                })),
+            );
+        if !self.library_search.trim().is_empty() {
+            search_row = search_row.child(
+                widgets::ghost_button("library-clear-search", "Clear")
+                    .control_focus(&clear_handle, "Clear library search", Role::Button)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.library_search.clear();
+                        this.reload_editor_from_field();
+                        this.focus_after_render("field/library-search");
+                        cx.notify();
+                    })),
+            );
+        }
+        content = content.child(search_row);
+
+        let filtered = util::filter_and_sort_documents(
+            &self.documents,
+            &self.library_search,
+            self.library_sort,
+        );
+        let refresh_handle = self.focus_handle_for("library-refresh", cx);
         let documents_header = div()
             .flex()
             .flex_row()
@@ -711,32 +860,33 @@ impl DesktopApp {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(
-                        div()
-                            .text_size(px(10.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(theme::ON_SURFACE_VARIANT))
-                            .child("DOCUMENTS"),
-                    )
-                    .child(widgets::meta(format!(
-                        "{} in the library",
-                        self.documents.len()
-                    ))),
+                    .child(widgets::chrome_eyebrow("DOCUMENTS"))
+                    .child(widgets::chrome_meta(
+                        if self.library_search.trim().is_empty() {
+                            format!("{} in the library", self.documents.len())
+                        } else {
+                            format!("{} of {} match", filtered.len(), self.documents.len())
+                        },
+                    )),
             )
             .child(
-                widgets::ghost_button("library-refresh", "Refresh").on_click(cx.listener(
-                    |this, _, _, cx| {
+                widgets::chrome_button("library-refresh", "Refresh", look)
+                    .control_focus(
+                        &refresh_handle,
+                        "Refresh the library and covers",
+                        Role::Button,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.refresh_library();
                         this.library_status.clear();
                         cx.notify();
-                    },
-                )),
+                    })),
             );
         content = content.child(documents_header);
 
         if self.documents.is_empty() {
             content = content.child(
-                widgets::panel_card()
+                widgets::panel_card(look)
                     .py(px(36.0))
                     .items_center()
                     .child(
@@ -749,18 +899,50 @@ impl DesktopApp {
                         "Import files, paste a path or URL, or drop PDF/EPUB files on the window.",
                     )),
             );
+        } else if filtered.is_empty() {
+            let clear_handle = self.focus_handle_for("library-clear-search-empty", cx);
+            content = content.child(
+                widgets::panel_card(look)
+                    .py(px(32.0))
+                    .items_center()
+                    .child(
+                        div()
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!(
+                                "No documents match “{}”",
+                                self.library_search.trim()
+                            )),
+                    )
+                    .child(
+                        widgets::ghost_button("library-clear-search-empty", "Clear search")
+                            .control_focus(&clear_handle, "Clear library search", Role::Button)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.library_search.clear();
+                                this.reload_editor_from_field();
+                                this.focus_after_render("field/library-search");
+                                cx.notify();
+                            })),
+                    ),
+            );
         } else {
-            content = content.child(self.render_document_grid(cx));
+            content = content.child(self.render_document_grid(&filtered, cx));
         }
         content
     }
 
-    fn render_document_grid(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_document_grid(
+        &self,
+        documents: &[Document],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let look = self.look();
         let mut grid = div().flex().flex_row().flex_wrap().gap_4().items_start();
-        for document in &self.documents {
+        for document in documents {
             let id = document.id.clone();
             let missing = self.missing_docs.contains(&id);
             let cover = self.cover_paths.get(&id).cloned();
+            let pending_cover = self.cover_requests.contains(&id);
             let title = document.title.clone();
             let initial = title
                 .trim()
@@ -773,10 +955,18 @@ impl DesktopApp {
             let open_button_id = id.clone();
             let delete_document = document.clone();
             let cover_id = id.clone();
+            let cover_key = format!("doc-cover:{id}");
+            let cover_handle = self.focus_handle_for(&cover_key, cx);
+            let open_key = format!("doc-open:{id}");
+            let open_handle = self.focus_handle_for(&open_key, cx);
+            let delete_key = format!("doc-delete:{id}");
+            let delete_handle = self.focus_handle_for(&delete_key, cx);
             let cover_area = div()
                 .w_full()
                 .h(px(148.0))
                 .bg(rgb(tint))
+                .border_b_1()
+                .border_color(look.vellum_border_soft())
                 .flex()
                 .items_center()
                 .justify_center();
@@ -791,17 +981,17 @@ impl DesktopApp {
                         .child(initial),
                 )
             };
-            let mut meta_row =
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(widgets::badge(
-                        document.format.label(),
-                        theme::PRIMARY_CONTAINER,
-                        theme::ON_PRIMARY_CONTAINER,
-                    ));
+            let mut meta_row = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .flex_wrap()
+                .gap_2()
+                .child(widgets::badge(
+                    document.format.label(),
+                    theme::PRIMARY_CONTAINER,
+                    theme::ON_PRIMARY_CONTAINER,
+                ));
             if missing {
                 meta_row = meta_row.child(widgets::badge(
                     "Missing file",
@@ -810,20 +1000,28 @@ impl DesktopApp {
                 ));
             } else {
                 meta_row = meta_row.child(widgets::meta(util::date_label(document.updated_at)));
+                if pending_cover {
+                    meta_row = meta_row.child(widgets::meta("Preparing cover…"));
+                }
             }
-            let card = div()
+            let card = widgets::card(look)
                 .id(SharedString::from(format!("doc-card-{id}")))
-                .flex()
-                .flex_col()
+                .gap_0()
+                .p_0()
                 .w(px(280.0))
-                .rounded(px(16.0))
-                .bg(rgb(theme::WHITE))
-                .border_1()
-                .border_color(rgb(theme::OUTLINE_VARIANT))
                 .overflow_hidden()
                 .child(
                     div()
                         .id(SharedString::from(format!("doc-cover-{cover_id}")))
+                        .track_focus(&cover_handle)
+                        .tab_stop(true)
+                        .role(Role::Button)
+                        .aria_label(format!("Open {title}"))
+                        .focus_visible(|style: StyleRefinement| {
+                            style
+                                .border_color(theme::focus_border())
+                                .shadow(theme::focus_ring())
+                        })
                         .cursor_pointer()
                         .child(cover_area)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -841,7 +1039,7 @@ impl DesktopApp {
                                 .text_size(px(15.0))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .line_clamp(2)
-                                .child(title),
+                                .child(title.clone()),
                         )
                         .child(meta_row)
                         .child(
@@ -856,6 +1054,11 @@ impl DesktopApp {
                                         SharedString::from(format!("doc-open-{id}")),
                                         "Open",
                                     )
+                                    .control_focus(
+                                        &open_handle,
+                                        format!("Open {title} in the reader"),
+                                        Role::Button,
+                                    )
                                     .on_click(cx.listener(
                                         move |this, _, _, cx| {
                                             this.open_document_from_library(&open_button_id, cx);
@@ -863,9 +1066,14 @@ impl DesktopApp {
                                     )),
                                 )
                                 .child(
-                                    widgets::ghost_button(
+                                    widgets::ghost_danger_button(
                                         SharedString::from(format!("doc-delete-{id}")),
                                         "Delete",
+                                    )
+                                    .control_focus(
+                                        &delete_handle,
+                                        format!("Delete {title} from the library"),
+                                        Role::Button,
                                     )
                                     .on_click(cx.listener(
                                         move |this, _, _, cx| {
@@ -884,6 +1092,7 @@ impl DesktopApp {
     }
 
     fn render_remote_library(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = self.look();
         let mut content = div()
             .id("library-remote-scroll")
             .flex()
@@ -895,8 +1104,9 @@ impl DesktopApp {
             .px(px(28.0))
             .pb(px(24.0));
         if self.remote_source(self.tab).is_none() {
+            let settings_handle = self.focus_handle_for("remote-open-settings", cx);
             return content.child(
-                widgets::panel_card()
+                widgets::panel_card(look)
                     .py(px(28.0))
                     .items_center()
                     .child(
@@ -907,28 +1117,56 @@ impl DesktopApp {
                     )
                     .child(widgets::meta(config_hint(self.tab)))
                     .child(
-                        widgets::primary_button("remote-open-settings", "Open Settings").on_click(
-                            cx.listener(|this, _, _, cx| {
+                        widgets::primary_button("remote-open-settings", "Open Settings")
+                            .control_focus(
+                                &settings_handle,
+                                "Open Settings to connect this library",
+                                Role::Button,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
                                 this.go_to(Screen::Settings, cx);
-                            }),
-                        ),
+                            })),
                     ),
             );
         }
 
         let mut toolbar = div().flex().flex_row().items_center().gap_2();
         if !self.remote_stack.is_empty() {
-            toolbar = toolbar.child(widgets::ghost_button("remote-back", "‹ Back").on_click(
-                cx.listener(|this, _, _, cx| {
-                    this.remote_back(cx);
-                }),
-            ));
+            let back_handle = self.focus_handle_for("remote-back", cx);
+            toolbar = toolbar.child(
+                widgets::chrome_button("remote-back", "‹ Back", look)
+                    .control_focus(&back_handle, "Back to the previous catalog", Role::Button)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.remote_back(cx);
+                    })),
+            );
         }
+        let browse_handle = self.focus_handle_for("remote-browse", cx);
+        let browse_button = if self.remote_busy {
+            widgets::disabled_button("remote-browse", "Loading…")
+        } else {
+            widgets::chrome_button("remote-browse", "Browse", look).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.start_remote_browse(cx);
+                },
+            ))
+        };
+        let search_handle = self.focus_handle_for("remote-search", cx);
+        let search_button = if self.remote_busy {
+            widgets::disabled_button("remote-search", "Searching…")
+        } else {
+            widgets::primary_button("remote-search", "Search").on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.start_remote_search(cx);
+                },
+            ))
+        };
         toolbar = toolbar
             .child(
                 div()
                     .text_size(px(16.0))
                     .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::CREAM))
                     .child(if self.remote_title.is_empty() {
                         self.tab.title().to_owned()
                     } else {
@@ -936,35 +1174,40 @@ impl DesktopApp {
                     }),
             )
             .child(div().flex_1())
-            .child(
-                widgets::ghost_button("remote-browse", "Browse").on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.start_remote_browse(cx);
-                    },
-                )),
-            );
+            .child(browse_button.control_focus(
+                &browse_handle,
+                if self.remote_busy {
+                    "Loading the remote library"
+                } else {
+                    "Browse the remote library"
+                },
+                Role::Button,
+            ));
         content = content.child(toolbar);
 
-        content =
-            content.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(div().flex_1().min_w(px(0.0)).child(self.field_view(
-                        cx,
-                        Field::RemoteSearch,
-                        &self.remote_query,
-                        "Search titles and authors…",
-                        36.0,
-                    )))
-                    .child(widgets::primary_button("remote-search", "Search").on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.start_remote_search(cx);
-                        }),
-                    )),
-            );
+        content = content.child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(div().flex_1().min_w(px(0.0)).child(self.field_view(
+                    cx,
+                    Field::RemoteSearch,
+                    &self.remote_query,
+                    "Search titles and authors…",
+                    36.0,
+                )))
+                .child(search_button.control_focus(
+                    &search_handle,
+                    if self.remote_busy {
+                        "Search is running"
+                    } else {
+                        "Search the remote library"
+                    },
+                    Role::Button,
+                )),
+        );
 
         if self.remote_busy || !self.remote_status.is_empty() {
             let message = if self.remote_status.is_empty() {
@@ -976,19 +1219,19 @@ impl DesktopApp {
                 || message.starts_with("Could not")
                 || message.starts_with("Search failed")
                 || message.starts_with("Download failed");
-            content = content.child(widgets::notice(&message, error));
+            content = content.child(widgets::notice(&message, error, look));
         }
 
         if self.remote_items.is_empty() {
             if !self.remote_busy {
-                content = content.child(widgets::meta(
+                content = content.child(widgets::chrome_meta(
                     "Nothing loaded yet — press Browse or search.",
                 ));
             }
         } else {
             let mut rows = div().flex().flex_col().gap_2();
             for (index, item) in self.remote_items.iter().enumerate() {
-                rows = rows.child(self.render_remote_row(index, item, cx));
+                rows = rows.child(self.render_remote_row(index, item, look, cx));
             }
             content = content.child(rows);
         }
@@ -999,6 +1242,7 @@ impl DesktopApp {
         &self,
         index: usize,
         item: &RemoteItem,
+        look: theme::Look,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let key = provenance_key(&item.source, &item.remote_id);
@@ -1007,23 +1251,40 @@ impl DesktopApp {
         let item_clone = item.clone();
         let initial = item.initial();
         let tint = theme::cover_tint(&item.remote_id);
-        div()
+        let control_key = format!("remote-row:{index}");
+        let handle = self.focus_handle_for(&control_key, cx);
+        widgets::vellum_row(look)
             .id(SharedString::from(format!(
                 "remote-row-{index}-{}-{}",
                 item.source, item.remote_id
             )))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_3()
+            .track_focus(&handle)
+            .tab_stop(true)
+            .role(Role::Button)
+            .aria_label(format!(
+                "{} — {}",
+                item.title,
+                if item.is_catalog() {
+                    "open folder"
+                } else if downloaded {
+                    "open downloaded copy"
+                } else {
+                    "download"
+                }
+            ))
+            .focus_visible(|style: StyleRefinement| {
+                style
+                    .border_color(theme::focus_border())
+                    .shadow(theme::focus_ring())
+            })
             .px_4()
             .py_3()
-            .rounded(px(14.0))
-            .bg(rgb(theme::WHITE))
-            .border_1()
-            .border_color(rgb(theme::OUTLINE_VARIANT))
             .cursor_pointer()
-            .hover(|style| style.bg(rgb(theme::SURFACE_LOW)))
+            .hover(move |style| {
+                style
+                    .bg(look.row_fill_hover())
+                    .border_color(look.vellum_border())
+            })
             .child(
                 div()
                     .w(px(44.0))

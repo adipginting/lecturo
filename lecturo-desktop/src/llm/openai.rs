@@ -118,6 +118,7 @@ pub(crate) fn complete_streaming(
     request: &ChatRequest,
     options: &ChatOptions,
     on_delta: &mut dyn FnMut(&str),
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<ChatReply> {
     let image = request_image(request)?;
     let body = build_body(request, image.as_ref(), options, true);
@@ -148,6 +149,9 @@ pub(crate) fn complete_streaming(
     let mut prompt_tokens = None;
     let mut completion_tokens = None;
     read_sse(&mut response, &mut |event| {
+        if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
+            anyhow::bail!("Stopped.");
+        }
         let data = event.data.trim();
         if data.is_empty() {
             return Ok(SseStep::Continue);

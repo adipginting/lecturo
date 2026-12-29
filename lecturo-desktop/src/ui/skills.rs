@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use gpui::{relative, FontWeight};
 
+use super::widgets::FocusableControl;
 use super::*;
 use crate::reader::{read_epub_text, PdfEngine};
 
@@ -71,10 +72,13 @@ impl DesktopApp {
                 } else {
                     format!("Found {count} skill(s).")
                 };
+                self.notify_success(self.skills_status.clone());
                 self.refresh_skills_installed();
             }
             Err(error) => {
-                self.skills_status = format!("Could not load the catalog: {error}");
+                self.skills_status =
+                    format!("Could not load the catalog: {}", util::user_error(&error));
+                self.notify_error(self.skills_status.clone(), Some(error));
             }
         }
         cx.notify();
@@ -84,16 +88,43 @@ impl DesktopApp {
         match self.skills_service.install(&remote) {
             Ok(()) => {
                 self.skills_status = format!("Installed “{}”.", remote.name);
+                self.notify_success(self.skills_status.clone());
                 self.refresh_skills_installed();
             }
             Err(error) => {
-                self.skills_status = format!("Could not install “{}”: {error:#}", remote.name);
+                let raw = format!("{error:#}");
+                self.skills_status = format!(
+                    "Could not install “{}”: {}",
+                    remote.name,
+                    util::user_error(&raw)
+                );
+                self.notify_error(self.skills_status.clone(), Some(raw));
             }
         }
         cx.notify();
     }
 
-    pub(super) fn uninstall_skill(&mut self, skill_id: &str, cx: &mut Context<Self>) {
+    pub(super) fn request_uninstall_skill(&mut self, skill_id: &str, cx: &mut Context<Self>) {
+        let Some(name) = self
+            .installed_skills
+            .iter()
+            .find(|skill| skill.skill_id == skill_id)
+            .map(|skill| skill.name.clone())
+        else {
+            return;
+        };
+        self.ask_confirm(
+            format!("Uninstall “{name}”?"),
+            "The skill is removed from your installed skills. Earlier runs stay in the Skill runs list.",
+            "Uninstall skill",
+            ConfirmAction::UninstallSkill {
+                skill_id: skill_id.to_owned(),
+            },
+            cx,
+        );
+    }
+
+    pub(super) fn perform_uninstall_skill(&mut self, skill_id: &str, cx: &mut Context<Self>) {
         let name = self
             .installed_skills
             .iter()
@@ -103,10 +134,14 @@ impl DesktopApp {
         match self.skills_service.uninstall(skill_id) {
             Ok(()) => {
                 self.skills_status = format!("Uninstalled “{name}”.");
+                self.notify_success(self.skills_status.clone());
                 self.refresh_skills_installed();
             }
             Err(error) => {
-                self.skills_status = format!("Could not uninstall “{name}”: {error:#}");
+                let raw = format!("{error:#}");
+                self.skills_status =
+                    format!("Could not uninstall “{name}”: {}", util::user_error(&raw));
+                self.notify_error(self.skills_status.clone(), Some(raw));
             }
         }
         cx.notify();
@@ -118,7 +153,10 @@ impl DesktopApp {
                 self.refresh_skills_installed();
             }
             Err(error) => {
-                self.skills_status = format!("Could not update the skill: {error:#}");
+                let raw = format!("{error:#}");
+                self.skills_status =
+                    format!("Could not update the skill: {}", util::user_error(&raw));
+                self.notify_error(self.skills_status.clone(), Some(raw));
             }
         }
         cx.notify();
@@ -147,6 +185,10 @@ impl DesktopApp {
             return;
         }
         let provider = self.current_provider();
+        self.skills_request_id += 1;
+        let request_id = self.skills_request_id;
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.skills_cancel = Some(Arc::clone(&cancel));
         self.skills_busy = true;
         self.skills_running = Some(skill.skill_id.clone());
         self.skills_status = format!("Running “{}”…", skill.name);
@@ -157,6 +199,9 @@ impl DesktopApp {
         let skill_for_thread = skill.clone();
         std::thread::spawn(move || {
             let result = (|| -> Result<String, String> {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("Cancelled.".to_owned());
+                }
                 let bytes = library
                     .read_bytes(&document_for_thread)
                     .map_err(|error| format!("{error:#}"))?;
@@ -174,6 +219,9 @@ impl DesktopApp {
                 if context_text.trim().is_empty() {
                     return Err("This document has no extractable text for the skill.".to_owned());
                 }
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("Cancelled.".to_owned());
+                }
                 skills
                     .run(
                         &document_for_thread,
@@ -187,6 +235,7 @@ impl DesktopApp {
                 document_id: document_for_thread.id.clone(),
                 skill_id: skill_for_thread.skill_id.clone(),
                 skill_name: skill_for_thread.name.clone(),
+                request_id,
                 result,
             });
         });
@@ -198,11 +247,16 @@ impl DesktopApp {
         document_id: &str,
         _skill_id: &str,
         skill_name: &str,
+        request_id: u64,
         result: Result<String, String>,
         cx: &mut Context<Self>,
     ) {
+        if request_id != self.skills_request_id {
+            return;
+        }
         self.skills_busy = false;
         self.skills_running = None;
+        self.skills_cancel = None;
         let current = self
             .selected_doc
             .as_ref()
@@ -214,6 +268,7 @@ impl DesktopApp {
                     self.skills_status = format!(
                         "“{skill_name}” finished. The result was opened in the chat panel."
                     );
+                    self.notify_success(self.skills_status.clone());
                     if let Some(conversation) = self
                         .chat
                         .chats()
@@ -228,7 +283,9 @@ impl DesktopApp {
                 }
                 Err(error) => {
                     self.refresh_skill_runs();
-                    self.skills_status = format!("“{skill_name}” failed: {error}");
+                    self.skills_status =
+                        format!("“{skill_name}” failed: {}", util::user_error(&error));
+                    self.notify_error(self.skills_status.clone(), Some(error));
                 }
             }
             self.refresh_skills_installed();
@@ -236,7 +293,26 @@ impl DesktopApp {
         cx.notify();
     }
 
+    /// Stops a skill run: the worker checks the flag around its long steps and
+    /// any result that still arrives is ignored by request id.
+    pub(super) fn cancel_skill_run(&mut self, cx: &mut Context<Self>) {
+        if !self.skills_busy {
+            return;
+        }
+        if let Some(cancel) = self.skills_cancel.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.skills_request_id += 1;
+        self.skills_busy = false;
+        self.skills_running = None;
+        self.skills_status = "Skill run cancelled.".to_owned();
+        self.notify_info("Skill run cancelled.");
+        self.refresh_skill_runs();
+        cx.notify();
+    }
+
     pub(super) fn render_skills(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = self.look();
         let marketplace_url = self
             .settings_data
             .marketplace_url
@@ -246,17 +322,47 @@ impl DesktopApp {
             .selected_doc
             .as_ref()
             .map(|document| document.title.clone());
-        let mut column = div().flex().flex_col().gap_4().w_full().max_w(px(920.0));
-
+        let mut screen = div()
+            .id("skills-screen")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.0))
+            .child(self.screen_header(
+                "Skills",
+                "Install document-level skills from the marketplace and run them against the open document.",
+                "skills-chat-toggle",
+                cx,
+            ));
         if !self.skills_status.is_empty() {
-            column = column.child(widgets::notice(
+            screen = screen.child(div().px(px(28.0)).pb(px(10.0)).child(widgets::notice(
                 &self.skills_status,
                 util::looks_like_error(&self.skills_status),
-            ));
+                look,
+            )));
         }
+        let mut column = div().flex().flex_col().gap_4().w_full().max_w(px(920.0));
 
         // Marketplace card.
-        let mut marketplace = widgets::card().child(
+        let browse_handle = self.focus_handle_for("skills-browse", cx);
+        let has_url = !marketplace_url.trim().is_empty();
+        let browse_button = if has_url && !self.skills_browsing {
+            widgets::primary_button("skills-browse", "Browse catalog").on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.browse_skills(cx);
+                },
+            ))
+        } else {
+            widgets::disabled_button(
+                "skills-browse",
+                if self.skills_browsing {
+                    "Loading…"
+                } else {
+                    "Browse catalog"
+                },
+            )
+        };
+        let mut marketplace = widgets::card(look).child(
             div()
                 .flex()
                 .flex_row()
@@ -268,31 +374,34 @@ impl DesktopApp {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("Marketplace"),
                 )
-                .child(
-                    widgets::primary_button(
-                        "skills-browse",
-                        if self.skills_browsing {
-                            "Loading…"
-                        } else {
-                            "Browse catalog"
-                        },
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.browse_skills(cx);
-                    })),
-                ),
+                .child(browse_button.control_focus(
+                    &browse_handle,
+                    if self.skills_browsing {
+                        "Loading the skills marketplace"
+                    } else if !has_url {
+                        "Add a marketplace URL in Settings to browse skills"
+                    } else {
+                        "Browse the skills marketplace"
+                    },
+                    Role::Button,
+                )),
         );
-        if marketplace_url.trim().is_empty() {
+        if !has_url {
+            let settings_handle = self.focus_handle_for("skills-open-settings", cx);
             marketplace = marketplace
                 .child(widgets::meta(
-                    "No marketplace URL is set. Add one under Settings → Skills marketplace.",
+                    "No marketplace URL is set. Add one under Settings → Advanced settings → Skills marketplace.",
                 ))
                 .child(
-                    widgets::ghost_button("skills-open-settings", "Open Settings").on_click(
-                        cx.listener(|this, _, _, cx| {
+                    widgets::ghost_button("skills-open-settings", "Open Settings")
+                        .control_focus(
+                            &settings_handle,
+                            "Open Settings to add a marketplace URL",
+                            Role::Button,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.go_to(Screen::Settings, cx);
-                        }),
-                    ),
+                        })),
                 );
         } else {
             marketplace = marketplace.child(widgets::meta(format!("Catalog: {marketplace_url}")));
@@ -306,17 +415,10 @@ impl DesktopApp {
                     .any(|skill| skill.skill_id == remote.skill_id);
                 let paid = remote.is_paid();
                 let remote_for_click = remote.clone();
-                let mut row = div()
+                let install_handle = self.focus_handle_for(&format!("skill-install:{index}"), cx);
+                let mut row = widgets::vellum_row(look)
                     .id(SharedString::from(format!("skill-catalog-{index}")))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
                     .p_3()
-                    .rounded_md()
-                    .bg(rgb(theme::WHITE))
-                    .border_1()
-                    .border_color(rgb(theme::OUTLINE_VARIANT))
                     .child(
                         div()
                             .flex()
@@ -369,6 +471,11 @@ impl DesktopApp {
                             SharedString::from(format!("skill-install-{index}")),
                             "Install",
                         )
+                        .control_focus(
+                            &install_handle,
+                            format!("Install {}", remote.name),
+                            Role::Button,
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.install_skill(remote_for_click.clone(), cx);
                         })),
@@ -383,7 +490,7 @@ impl DesktopApp {
         column = column.child(marketplace);
 
         // Installed card.
-        let mut installed_card = widgets::card().child(
+        let mut installed_card = widgets::card(look).child(
             div()
                 .flex()
                 .flex_row()
@@ -395,10 +502,31 @@ impl DesktopApp {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("Installed skills"),
                 )
-                .child(widgets::meta(format!(
-                    "{} installed",
-                    self.installed_skills.len()
-                ))),
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(widgets::meta(format!(
+                            "{} installed",
+                            self.installed_skills.len()
+                        )))
+                        .when(self.skills_busy, |this| {
+                            let handle = self.focus_handle_for("skills-cancel", cx);
+                            this.child(
+                                widgets::danger_button("skills-cancel", "Stop run")
+                                    .control_focus(
+                                        &handle,
+                                        "Cancel the running skill",
+                                        Role::Button,
+                                    )
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.cancel_skill_run(cx);
+                                    })),
+                            )
+                        }),
+                ),
         );
         match &current_doc_title {
             Some(title) => {
@@ -421,17 +549,39 @@ impl DesktopApp {
                 let skill_for_toggle = skill.clone();
                 let skill_for_run = skill.clone();
                 let skill_id_for_delete = skill.skill_id.clone();
-                let row = div()
+                let toggle_handle = self.focus_handle_for(&format!("skill-toggle:{index}"), cx);
+                let run_handle = self.focus_handle_for(&format!("skill-run:{index}"), cx);
+                let delete_handle = self.focus_handle_for(&format!("skill-delete:{index}"), cx);
+                let running = self.skills_running.as_deref() == Some(skill.skill_id.as_str());
+                let runnable =
+                    !paid && skill.enabled && current_doc_title.is_some() && !self.skills_busy;
+                let run_reason = if paid {
+                    "Paid skills aren't runnable in this version."
+                } else if !skill.enabled {
+                    "Enable this skill to run it."
+                } else if current_doc_title.is_none() {
+                    "Open a document in the reader to run this skill."
+                } else if running {
+                    "This skill is running — press Stop run to cancel."
+                } else if self.skills_busy {
+                    "Another skill run is in progress."
+                } else {
+                    ""
+                };
+                let run_button = if runnable {
+                    widgets::primary_button(SharedString::from(format!("skill-run-{index}")), "Run")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.run_skill(skill_for_run.clone(), cx);
+                        }))
+                } else {
+                    widgets::disabled_button(
+                        SharedString::from(format!("skill-run-{index}")),
+                        if running { "Running…" } else { "Run" },
+                    )
+                };
+                let row = widgets::vellum_row(look)
                     .id(SharedString::from(format!("skill-installed-{index}")))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
                     .p_3()
-                    .rounded_md()
-                    .bg(rgb(theme::WHITE))
-                    .border_1()
-                    .border_color(rgb(theme::OUTLINE_VARIANT))
                     .child(
                         div()
                             .flex()
@@ -451,20 +601,6 @@ impl DesktopApp {
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .child(skill.name.clone()),
                                     )
-                                    .when(skill.enabled, |this| {
-                                        this.child(widgets::badge(
-                                            "Enabled",
-                                            theme::PRIMARY_CONTAINER,
-                                            theme::ON_PRIMARY_CONTAINER,
-                                        ))
-                                    })
-                                    .when(!skill.enabled, |this| {
-                                        this.child(widgets::badge(
-                                            "Disabled",
-                                            theme::SURFACE_HIGH,
-                                            theme::ON_SURFACE_VARIANT,
-                                        ))
-                                    })
                                     .when(paid, |this| {
                                         this.child(widgets::badge(
                                             "Paid",
@@ -481,41 +617,66 @@ impl DesktopApp {
                                     .collect::<Vec<_>>()
                                     .join(" · "),
                                 skill.description
-                            ))),
+                            )))
+                            .when(!run_reason.is_empty(), |this| {
+                                this.child(widgets::meta(run_reason))
+                            }),
                     )
                     .child(
-                        widgets::ghost_button(
-                            SharedString::from(format!("skill-toggle-{index}")),
-                            if skill.enabled { "Disable" } else { "Enable" },
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_skill(
-                                &skill_for_toggle.skill_id,
-                                !skill_for_toggle.enabled,
-                                cx,
-                            );
-                        })),
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(rgb(theme::ON_SURFACE_VARIANT))
+                                    .child(if skill.enabled { "Enabled" } else { "Disabled" }),
+                            )
+                            .child(
+                                widgets::switch(
+                                    SharedString::from(format!("skill-toggle-{index}")),
+                                    skill.enabled,
+                                    look,
+                                )
+                                .control_focus(
+                                    &toggle_handle,
+                                    format!("Enable {}", skill.name),
+                                    Role::Switch,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.toggle_skill(
+                                            &skill_for_toggle.skill_id,
+                                            !skill_for_toggle.enabled,
+                                            cx,
+                                        );
+                                    },
+                                )),
+                            ),
                     )
+                    .child(run_button.control_focus(
+                        &run_handle,
+                        if run_reason.is_empty() {
+                            format!("Run {}", skill.name)
+                        } else {
+                            run_reason.to_owned()
+                        },
+                        Role::Button,
+                    ))
                     .child(
-                        widgets::primary_button(
-                            SharedString::from(format!("skill-run-{index}")),
-                            if self.skills_running.as_deref() == Some(skill.skill_id.as_str()) {
-                                "Running…"
-                            } else {
-                                "Run"
-                            },
+                        widgets::ghost_danger_button(
+                            SharedString::from(format!("skill-delete-{index}")),
+                            "Uninstall",
+                        )
+                        .control_focus(
+                            &delete_handle,
+                            format!("Uninstall {}", skill.name),
+                            Role::Button,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.run_skill(skill_for_run.clone(), cx);
-                        })),
-                    )
-                    .child(
-                        widgets::ghost_button(
-                            SharedString::from(format!("skill-uninstall-{index}")),
-                            "Delete",
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.uninstall_skill(&skill_id_for_delete, cx);
+                            this.request_uninstall_skill(&skill_id_for_delete, cx);
                         })),
                     );
                 installed_card = installed_card.child(row);
@@ -524,7 +685,7 @@ impl DesktopApp {
         column = column.child(installed_card);
 
         // Runs card.
-        let mut runs_card = widgets::card().child(
+        let mut runs_card = widgets::card(look).child(
             div()
                 .flex()
                 .flex_row()
@@ -556,23 +717,19 @@ impl DesktopApp {
                     crate::models::RunStatus::Running => theme::ON_SECONDARY_CONTAINER,
                 };
                 let detail = if run.status == crate::models::RunStatus::Failed {
-                    run.error.clone()
+                    util::user_error(&run.error)
                 } else if run.status == crate::models::RunStatus::Running {
                     "In progress…".to_owned()
                 } else {
                     util::preview(&run.result, 220)
                 };
                 runs_card = runs_card.child(
-                    div()
+                    widgets::vellum_row(look)
                         .id(SharedString::from(format!("skill-run-{index}")))
-                        .flex()
                         .flex_col()
+                        .items_start()
                         .gap_1()
                         .p_3()
-                        .rounded_md()
-                        .bg(rgb(theme::WHITE))
-                        .border_1()
-                        .border_color(rgb(theme::OUTLINE_VARIANT))
                         .child(
                             div()
                                 .flex()
@@ -600,29 +757,17 @@ impl DesktopApp {
         }
         column = column.child(runs_card);
 
-        div()
-            .id("skills-screen")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h(px(0.0))
-            .child(self.screen_header(
-                "Skills",
-                "Install document-level skills from the marketplace and run them against the open document.",
-                "skills-chat-toggle",
-                cx,
-            ))
-            .child(
-                div()
-                    .id("skills-scroll")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_y_scroll()
-                    .px(px(28.0))
-                    .pb(px(24.0))
-                    .child(column),
-            )
+        screen.child(
+            div()
+                .id("skills-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_y_scroll()
+                .px(px(28.0))
+                .pb(px(24.0))
+                .child(column),
+        )
     }
 }

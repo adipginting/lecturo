@@ -4,6 +4,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Result};
@@ -182,6 +183,41 @@ fn send_streaming_falls_back_to_the_injected_client_when_routing_is_off() {
             .text,
         "Plain reply."
     );
+}
+
+#[test]
+fn a_cancelled_streaming_send_reports_stopped_and_keeps_only_the_question() {
+    let (store, secrets, _settings) = setup(false);
+    let client = Arc::new(FakeClient::replying("This reply must not be stored."));
+    let chat = chat(&store, &secrets, client);
+    let draft = chat
+        .create_draft(None, Some("Passage"), None, "1", "openai")
+        .expect("draft");
+    let cancel = AtomicBool::new(true);
+    let mut deltas = Vec::new();
+    let outcome = chat
+        .send_streaming_cancellable(
+            &draft.id,
+            "openai",
+            "Hi",
+            &mut |delta| deltas.push(delta.to_owned()),
+            &cancel,
+        )
+        .expect("send");
+    assert_eq!(outcome.error.as_deref(), Some("Stopped."));
+    assert!(outcome.assistant.is_none());
+    assert!(deltas.is_empty());
+    let messages = chat.chats().list_messages(&draft.id).expect("messages");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, lecturo_domain::MessageRole::User);
+    assert_eq!(messages[0].text, "Hi");
+    // The draft stays unsent so Retry can ask again.
+    let stored = chat
+        .chats()
+        .get_conversation(&draft.id)
+        .expect("get")
+        .expect("conversation");
+    assert!(stored.is_draft());
 }
 
 #[test]

@@ -109,10 +109,10 @@ impl HttpChatClient {
     ) -> Result<ChatReply> {
         match llm::family_for(provider_id)? {
             ProviderFamily::OpenAiCompatible => {
-                openai::complete_streaming(&self.client, request, options, on_delta)
+                openai::complete_streaming(&self.client, request, options, on_delta, None)
             }
             ProviderFamily::Anthropic => {
-                anthropic::complete_streaming(&self.client, request, options, on_delta)
+                anthropic::complete_streaming(&self.client, request, options, on_delta, None)
             }
         }
     }
@@ -129,7 +129,18 @@ impl HttpChatClient {
         options: &ChatOptions,
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<ChatReply> {
-        openai::complete_streaming(&self.client, request, options, on_delta)
+        openai::complete_streaming(&self.client, request, options, on_delta, None)
+    }
+
+    /// An OpenAI-compatible streaming completion with a cancellation flag.
+    pub fn complete_streaming_with_cancel(
+        &self,
+        request: &ChatRequest,
+        options: &ChatOptions,
+        on_delta: &mut dyn FnMut(&str),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<ChatReply> {
+        openai::complete_streaming(&self.client, request, options, on_delta, cancel)
     }
 
     /// An OpenAI-compatible streaming completion with default options.
@@ -172,6 +183,21 @@ impl StreamingChatClient for HttpChatClient {
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<ChatReply> {
         HttpChatClient::complete_streaming(self, request, on_delta)
+    }
+
+    fn complete_streaming_cancellable(
+        &self,
+        request: &ChatRequest,
+        on_delta: &mut dyn FnMut(&str),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<ChatReply> {
+        HttpChatClient::complete_streaming_with_cancel(
+            self,
+            request,
+            &ChatOptions::default(),
+            on_delta,
+            cancel,
+        )
     }
 }
 

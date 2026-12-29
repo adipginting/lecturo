@@ -24,12 +24,18 @@ Linux needs the GPUI/GTK3 build dependencies listed in
 | [`architecture.md`](architecture.md) | Rust crates, layers, data model, provider/remote clients, GPUI shell |
 | [`development.md`](development.md) | Prerequisites, build/run, environment, dev aids, tests |
 | [`status.md`](status.md) | Feature coverage matrix and known limitations |
-| [`design.md`](design.md) | Design system, Penpot mapping, typography |
+| [`design.md`](design.md) | Design system, Q22 opaque-vellum decision, typography, and layout history |
 | [`interactions.md`](interactions.md) | Every interaction as Condition/Narration, desktop-adapted |
 | [`adr/`](adr/) | Historical C#/Avalonia decisions (superseded by the convergence ADR) |
 | [`plan.md`](plan.md) | Historical C# product/architecture plan |
-| [`progress.md`](progress.md) | Historical C# implementation log |
+| [`progress.md`](progress.md) | Historical C# log plus current Rust/GPUI hardening entries |
 | [`penpot/`](penpot/) | Scripts that build the desktop boards in Penpot |
+
+The current visual language is Antiquarian Glass — the shared specification is
+[`docs/design/antiquarian-glass.md`](../../docs/design/antiquarian-glass.md).
+Penpot boards are kept as historical layout references; the 2026-12-30
+hardening pass is recorded in [`progress.md`](progress.md) and reflected in
+[`status.md`](status.md).
 
 ## Repository layout
 

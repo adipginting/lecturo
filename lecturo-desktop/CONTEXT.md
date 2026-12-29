@@ -109,3 +109,8 @@ _Avoid_: Insight (desktop), Job, Task
 As everywhere else, a compaction summary is an `assistant` message carrying
 `isSummary: true`, not a third role. Providers are told it is an assistant turn.
 _Avoid_: Recap, digest
+
+UI visual terms (Antiquarian Glass, opaque vellum, chrome/panel/overlay/solid
+tiers, Reduce transparency) are defined in the repository-wide
+[`docs/design/antiquarian-glass.md`](../docs/design/antiquarian-glass.md); they
+do not change the canonical product vocabulary above.

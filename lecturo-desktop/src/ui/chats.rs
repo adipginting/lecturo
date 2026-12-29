@@ -3,6 +3,7 @@
 
 use gpui::{relative, FontWeight};
 
+use super::widgets::FocusableControl;
 use super::*;
 
 impl DesktopApp {
@@ -29,6 +30,9 @@ impl DesktopApp {
         self.open_conversation_in_panel(conversation);
         self.screen = Screen::Reader;
         self.chats_status.clear();
+        self.active_field = None;
+        self.editor = None;
+        self.focus_after_render(&Field::ChatComposer.focus_key());
         cx.notify();
     }
 
@@ -41,23 +45,67 @@ impl DesktopApp {
                 self.refresh_chat_lists();
             }
             Err(error) => {
-                self.chats_status = format!("Could not start a conversation: {error:#}");
+                self.chats_status = format!(
+                    "Could not start a conversation: {}",
+                    util::user_error(&format!("{error:#}"))
+                );
             }
         }
         cx.notify();
     }
 
-    pub(super) fn delete_conversation(&mut self, id: &str, cx: &mut Context<Self>) {
-        let was_draft = self
-            .panel
-            .conversation
-            .as_ref()
-            .is_some_and(|conversation| conversation.id == id && conversation.is_draft());
+    pub(super) fn request_delete_conversation(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(conversation) = self
+            .drafts
+            .iter()
+            .chain(self.conversations.iter())
+            .find(|conversation| conversation.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        let is_draft = conversation.is_draft();
+        self.ask_confirm(
+            format!(
+                "{} “{}”?",
+                if is_draft { "Discard" } else { "Delete" },
+                conversation.title
+            ),
+            if is_draft {
+                "This draft and its unsent question will be removed. This can't be undone."
+            } else {
+                "This conversation and all its messages will be removed. This can't be undone."
+            },
+            if is_draft {
+                "Discard draft"
+            } else {
+                "Delete conversation"
+            },
+            ConfirmAction::DeleteConversation {
+                id: conversation.id.clone(),
+                draft: is_draft,
+            },
+            cx,
+        );
+    }
+
+    pub(super) fn perform_delete_conversation(
+        &mut self,
+        id: &str,
+        was_draft: bool,
+        cx: &mut Context<Self>,
+    ) {
         if let Err(error) = self.chat.chats().delete_conversation(id) {
-            self.chats_status = format!("Could not delete: {error:#}");
+            let text = format!(
+                "Could not delete: {}",
+                util::user_error(&format!("{error:#}"))
+            );
+            self.chats_status = text.clone();
+            self.notify_error(text, Some(format!("{error:#}")));
             cx.notify();
             return;
         }
+        self.forget_composer_draft(id);
         if self
             .panel
             .conversation
@@ -76,6 +124,7 @@ impl DesktopApp {
         } else {
             "Conversation deleted.".to_owned()
         };
+        self.notify_success(self.chats_status.clone());
         self.refresh_chat_lists();
         cx.notify();
     }
@@ -90,7 +139,7 @@ impl DesktopApp {
             .unwrap_or_default();
         self.chats_rename_id = Some(id.to_owned());
         self.chats_rename_text = title;
-        self.active_field = Some(Field::ChatsRename);
+        self.focus_after_render(&Field::ChatsRename.focus_key());
         cx.notify();
     }
 
@@ -120,14 +169,48 @@ impl DesktopApp {
                 self.chats_rename_text.clear();
             }
             Err(error) => {
-                self.chats_status = format!("Rename failed: {error:#}");
+                self.chats_status =
+                    format!("Rename failed: {}", util::user_error(&format!("{error:#}")));
             }
         }
         self.active_field = None;
+        self.editor = None;
+        self.focus_after_render("field/chats-search");
         cx.notify();
     }
 
+    /// Whether a draft/conversation matches the chat-history search, including
+    /// the text of its messages.
+    fn conversation_matches(&self, conversation: &Conversation, query: &str) -> bool {
+        let document_title = conversation
+            .document_id
+            .as_ref()
+            .and_then(|id| self.doc_titles.get(id).map(String::as_str))
+            .unwrap_or("");
+        let provider = util::provider_label(&conversation.provider);
+        let mut haystacks: Vec<&str> = vec![
+            conversation.title.as_str(),
+            conversation.excerpt_text.as_str(),
+            conversation.locator.as_str(),
+            document_title,
+            provider.as_str(),
+        ];
+        if util::text_matches(query, &haystacks) {
+            return true;
+        }
+        let messages = self
+            .chat
+            .chats()
+            .list_messages(&conversation.id)
+            .unwrap_or_default();
+        for message in &messages {
+            haystacks.push(message.text.as_str());
+        }
+        util::text_matches(query, &haystacks)
+    }
+
     pub(super) fn render_chats(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = self.look();
         let mut screen = div()
             .id("chats-screen")
             .flex()
@@ -141,6 +224,9 @@ impl DesktopApp {
                 cx,
             ));
 
+        let drafts_handle = self.focus_handle_for("chats-tab-drafts", cx);
+        let conversations_handle = self.focus_handle_for("chats-tab-conversations", cx);
+        let new_handle = self.focus_handle_for("chats-new", cx);
         let tab_row = div()
             .flex()
             .flex_row()
@@ -154,9 +240,12 @@ impl DesktopApp {
                     format!("Drafts · {}", self.drafts.len()),
                     self.chats_tab == ChatsTab::Drafts,
                 )
+                .control_focus(&drafts_handle, "Show drafts", Role::Tab)
+                .aria_selected(self.chats_tab == ChatsTab::Drafts)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.chats_tab = ChatsTab::Drafts;
                     this.active_field = None;
+                    this.editor = None;
                     cx.notify();
                 })),
             )
@@ -166,25 +255,63 @@ impl DesktopApp {
                     format!("Conversations · {}", self.conversations.len()),
                     self.chats_tab == ChatsTab::Conversations,
                 )
+                .control_focus(&conversations_handle, "Show sent conversations", Role::Tab)
+                .aria_selected(self.chats_tab == ChatsTab::Conversations)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.chats_tab = ChatsTab::Conversations;
                     this.active_field = None;
+                    this.editor = None;
                     cx.notify();
                 })),
             )
             .child(div().flex_1())
             .child(
-                widgets::primary_button("chats-new", "New conversation").on_click(cx.listener(
-                    |this, _, _, cx| {
+                widgets::primary_button("chats-new", "New conversation")
+                    .control_focus(
+                        &new_handle,
+                        "Start a new conversation in the chat panel",
+                        Role::Button,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.new_conversation(cx);
-                    },
-                )),
+                    })),
             );
         screen = screen.child(tab_row);
+
+        let clear_handle = self.focus_handle_for("chats-clear-search", cx);
+        let mut search_row = div()
+            .px(px(28.0))
+            .pb(px(10.0))
+            .flex()
+            .flex_row()
+            .gap_2()
+            .items_center();
+        search_row = search_row.child(div().flex_1().min_w(px(0.0)).child(self.field_view(
+            cx,
+            Field::ChatsSearch,
+            &self.chats_search,
+            "Search drafts and conversations by title, excerpt or message…",
+            36.0,
+        )));
+        if !self.chats_search.trim().is_empty() {
+            search_row = search_row.child(
+                widgets::ghost_button("chats-clear-search", "Clear")
+                    .control_focus(&clear_handle, "Clear chat search", Role::Button)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.chats_search.clear();
+                        this.reload_editor_from_field();
+                        this.focus_after_render("field/chats-search");
+                        cx.notify();
+                    })),
+            );
+        }
+        screen = screen.child(search_row);
+
         if !self.chats_status.is_empty() {
             screen = screen.child(div().px(px(28.0)).pb(px(10.0)).child(widgets::notice(
                 &self.chats_status,
                 util::looks_like_error(&self.chats_status),
+                look,
             )));
         }
 
@@ -202,19 +329,37 @@ impl DesktopApp {
             ChatsTab::Drafts => &self.drafts,
             ChatsTab::Conversations => &self.conversations,
         };
-        if items.is_empty() {
-            let (title, hint) = match self.chats_tab {
-                ChatsTab::Drafts => (
-                    "No drafts yet",
-                    "Select a passage or crop in the reader, or start from a saved prompt in the chat panel.",
-                ),
-                ChatsTab::Conversations => (
-                    "No conversations yet",
-                    "Send the first message of a draft and it becomes a conversation here.",
-                ),
+        let query = self.chats_search.trim();
+        let visible: Vec<&Conversation> = if query.is_empty() {
+            items.iter().collect()
+        } else {
+            items
+                .iter()
+                .filter(|conversation| self.conversation_matches(conversation, query))
+                .collect()
+        };
+        if visible.is_empty() {
+            let (title, hint) = if !query.is_empty() {
+                (
+                    format!("No matches for “{query}”"),
+                    "Try a different word, or clear the search to see everything.".to_owned(),
+                )
+            } else {
+                match self.chats_tab {
+                    ChatsTab::Drafts => (
+                        "No drafts yet".to_owned(),
+                        "Select a passage or crop in the reader, or start from a saved prompt in the chat panel."
+                            .to_owned(),
+                    ),
+                    ChatsTab::Conversations => (
+                        "No conversations yet".to_owned(),
+                        "Send the first message of a draft and it becomes a conversation here."
+                            .to_owned(),
+                    ),
+                }
             };
             content = content.child(
-                widgets::panel_card()
+                widgets::panel_card(look)
                     .py(px(36.0))
                     .items_center()
                     .child(
@@ -226,7 +371,7 @@ impl DesktopApp {
                     .child(widgets::meta(hint)),
             );
         } else {
-            for conversation in items {
+            for conversation in visible {
                 content = content.child(self.render_conversation_row(conversation, cx));
             }
         }
@@ -238,6 +383,7 @@ impl DesktopApp {
         conversation: &Conversation,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let look = self.look();
         let id = conversation.id.clone();
         let open_id = id.clone();
         let rename_id = id.clone();
@@ -263,8 +409,13 @@ impl DesktopApp {
             .map(|character| character.to_uppercase().collect::<String>())
             .unwrap_or_else(|| "•".to_owned());
         let tint = theme::cover_tint(&id);
+        let open_handle = self.focus_handle_for(&format!("chat-open:{id}"), cx);
+        let rename_handle = self.focus_handle_for(&format!("chat-rename:{id}"), cx);
+        let delete_handle = self.focus_handle_for(&format!("chat-delete:{id}"), cx);
 
         let title_area = if self.chats_rename_id.as_deref() == Some(id.as_str()) {
+            let save_handle = self.focus_handle_for("chats-rename-save", cx);
+            let cancel_handle = self.focus_handle_for("chats-rename-cancel", cx);
             let mut row = div().flex().flex_row().items_center().gap_2().child(
                 div().flex_1().min_w(px(0.0)).child(self.field_view(
                     cx,
@@ -276,21 +427,23 @@ impl DesktopApp {
             );
             row = row
                 .child(
-                    widgets::primary_button("chats-rename-save", "Save").on_click(cx.listener(
-                        |this, _, _, cx| {
+                    widgets::primary_button("chats-rename-save", "Save")
+                        .control_focus(&save_handle, "Save conversation title", Role::Button)
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.commit_chats_rename(cx);
-                        },
-                    )),
+                        })),
                 )
                 .child(
-                    widgets::ghost_button("chats-rename-cancel", "Cancel").on_click(cx.listener(
-                        |this, _, _, cx| {
+                    widgets::ghost_button("chats-rename-cancel", "Cancel")
+                        .control_focus(&cancel_handle, "Cancel rename", Role::Button)
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.chats_rename_id = None;
                             this.chats_rename_text.clear();
                             this.active_field = None;
+                            this.editor = None;
+                            this.focus_after_render("field/chats-search");
                             cx.notify();
-                        },
-                    )),
+                        })),
                 );
             row
         } else {
@@ -344,17 +497,14 @@ impl DesktopApp {
                     .child(preview),
             );
 
-        div()
+        widgets::vellum_row(look)
             .id(SharedString::from(format!("chat-row-{id}")))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_3()
             .p_4()
-            .rounded(px(14.0))
-            .bg(rgb(theme::WHITE))
-            .border_1()
-            .border_color(rgb(theme::OUTLINE_VARIANT))
+            .hover(move |style| {
+                style
+                    .bg(look.row_fill_hover())
+                    .border_color(look.vellum_border())
+            })
             .child(
                 div()
                     .w(px(40.0))
@@ -381,6 +531,11 @@ impl DesktopApp {
                             SharedString::from(format!("chat-open-{id}")),
                             "Open",
                         )
+                        .control_focus(
+                            &open_handle,
+                            format!("Open conversation {}", conversation.title),
+                            Role::Button,
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_conversation_from_list(&open_id, cx);
                         })),
@@ -390,17 +545,27 @@ impl DesktopApp {
                             SharedString::from(format!("chat-rename-{id}")),
                             "Rename",
                         )
+                        .control_focus(&rename_handle, "Rename conversation", Role::Button)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.start_chats_rename(&rename_id, cx);
                         })),
                     )
                     .child(
-                        widgets::ghost_button(
+                        widgets::ghost_danger_button(
                             SharedString::from(format!("chat-delete-{id}")),
                             if is_draft { "Discard" } else { "Delete" },
                         )
+                        .control_focus(
+                            &delete_handle,
+                            if is_draft {
+                                "Discard draft"
+                            } else {
+                                "Delete conversation"
+                            },
+                            Role::Button,
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.delete_conversation(&delete_id, cx);
+                            this.request_delete_conversation(&delete_id, cx);
                         })),
                     ),
             )

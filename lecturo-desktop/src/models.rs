@@ -458,6 +458,7 @@ pub const SETTING_CONTEXT_THRESHOLD: &str = "context_threshold";
 pub const SETTING_DEVICE_ID: &str = "device_id";
 pub const SETTING_VISION_OVERRIDES: &str = "vision_overrides";
 pub const SETTING_TYPESET_FORMULAS: &str = "typeset_formulas";
+pub const SETTING_GLASS_EFFECTS: &str = "glass_effects";
 pub const SETTING_CALIBRE_URL: &str = "calibre_url";
 pub const SETTING_CALIBRE_USERNAME: &str = "calibre_username";
 pub const SETTING_ZOTERO_USER_ID: &str = "zotero_user_id";
@@ -476,6 +477,9 @@ pub struct AppSettings {
     pub vision_overrides: HashMap<String, bool>,
     /// Whether replies carrying TeX are typeset by the bundled KaTeX.
     pub typeset_formulas: bool,
+    /// Whether the Antiquarian Glass surfaces are translucent. `false` is the
+    /// persisted Reduce transparency preference (solid chrome and parchment).
+    pub glass_effects: bool,
     pub calibre_url: Option<String>,
     pub calibre_username: Option<String>,
     pub zotero_user_id: Option<String>,
@@ -492,6 +496,7 @@ impl AppSettings {
             device_id: String::new(),
             vision_overrides: HashMap::new(),
             typeset_formulas: true,
+            glass_effects: true,
             calibre_url: None,
             calibre_username: None,
             zotero_user_id: None,

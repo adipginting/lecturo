@@ -3,8 +3,9 @@
 //!
 //! The scalar keys mirror what the C# app keeps in `AppSettings`: active
 //! provider, per-provider base URL/model/context budget, device id, vision
-//! overrides, the hand-set context threshold, the TeX typesetting toggle, and
-//! the remote-library/marketplace connection strings.
+//! overrides, the hand-set context threshold, the TeX typesetting toggle, the
+//! Glass effects / Reduce transparency preference, and the
+//! remote-library/marketplace connection strings.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,8 +17,8 @@ use lecturo_domain::new_uuid_v7;
 use crate::models::{
     AppSettings, ProviderConfig, DEFAULT_ZOTERO_BASE_URL, SETTING_ACTIVE_PROVIDER,
     SETTING_CALIBRE_URL, SETTING_CALIBRE_USERNAME, SETTING_CONTEXT_THRESHOLD, SETTING_DEVICE_ID,
-    SETTING_MARKETPLACE_URL, SETTING_TYPESET_FORMULAS, SETTING_VISION_OVERRIDES,
-    SETTING_ZOTERO_BASE_URL, SETTING_ZOTERO_USER_ID,
+    SETTING_GLASS_EFFECTS, SETTING_MARKETPLACE_URL, SETTING_TYPESET_FORMULAS,
+    SETTING_VISION_OVERRIDES, SETTING_ZOTERO_BASE_URL, SETTING_ZOTERO_USER_ID,
 };
 use crate::ports::{SecretStore, SettingsStore};
 use crate::secrets::api_key_name;
@@ -69,6 +70,7 @@ impl SettingsService {
 
         let context_threshold = parse_positive(self.store.get_setting(SETTING_CONTEXT_THRESHOLD)?);
         let typeset_formulas = parse_bool(self.store.get_setting(SETTING_TYPESET_FORMULAS)?, true);
+        let glass_effects = parse_bool(self.store.get_setting(SETTING_GLASS_EFFECTS)?, true);
         let zotero_base_url = optional_value(self.store.get_setting(SETTING_ZOTERO_BASE_URL)?)
             .unwrap_or_else(|| DEFAULT_ZOTERO_BASE_URL.to_owned());
 
@@ -79,6 +81,7 @@ impl SettingsService {
             device_id,
             vision_overrides,
             typeset_formulas,
+            glass_effects,
             calibre_url: optional_value(self.store.get_setting(SETTING_CALIBRE_URL)?),
             calibre_username: optional_value(self.store.get_setting(SETTING_CALIBRE_USERNAME)?),
             zotero_user_id: optional_value(self.store.get_setting(SETTING_ZOTERO_USER_ID)?),
@@ -100,6 +103,7 @@ impl SettingsService {
         self.set_context_threshold(settings.context_threshold)?;
         self.set_vision_overrides(&settings.vision_overrides)?;
         self.set_typeset_formulas(settings.typeset_formulas)?;
+        self.set_glass_effects(settings.glass_effects)?;
         self.set_calibre_url(settings.calibre_url.as_deref())?;
         self.set_calibre_username(settings.calibre_username.as_deref())?;
         self.set_zotero_user_id(settings.zotero_user_id.as_deref())?;
@@ -157,6 +161,17 @@ impl SettingsService {
         )
     }
 
+    /// Persists the Glass effects / Reduce transparency preference. In the Q22
+    /// material decision, content surfaces are always opaque vellum sheets;
+    /// this preference switches the chrome and dialogs between warm translucent
+    /// leather/vellum and the fully opaque fallback.
+    pub fn set_glass_effects(&self, enabled: bool) -> Result<()> {
+        self.store.set_setting(
+            SETTING_GLASS_EFFECTS,
+            if enabled { "true" } else { "false" },
+        )
+    }
+
     pub fn set_calibre_url(&self, url: Option<&str>) -> Result<()> {
         self.write_optional(SETTING_CALIBRE_URL, url)
     }
@@ -181,6 +196,17 @@ impl SettingsService {
 
     pub fn set_marketplace_url(&self, url: Option<&str>) -> Result<()> {
         self.write_optional(SETTING_MARKETPLACE_URL, url)
+    }
+
+    /// Reads an opaque UI preference (composer drafts, saved window geometry)
+    /// stored in the settings table without exposing the SQLite store.
+    pub fn raw_setting(&self, key: &str) -> Result<Option<String>> {
+        self.store.get_setting(key)
+    }
+
+    /// Writes an opaque UI preference under `key`.
+    pub fn set_raw_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.store.set_setting(key, value)
     }
 
     fn write_optional(&self, key: &str, value: Option<&str>) -> Result<()> {

@@ -32,7 +32,9 @@ src/
   ui/                GPUI shell and screens
     mod.rs           Services/init_services, shell state, key router, task pump, nav rail
     theme.rs         design tokens + embedded Plus Jakarta Sans / Source Serif 4
+    backdrop.rs      procedural candlelit desk backdrop (gradients/pools/grain/vignette)
     widgets.rs       shared widgets
+    editor.rs        cursor/selection/undo text-editor model for GPUI fields
     util.rs          panel-target / URL / token helpers + tests
     markdown.rs      Markdown subset + TeX simplification + tests
     library.rs       Local / Calibre / Zotero library screens
@@ -140,8 +142,28 @@ under the data directory's `covers/`, `crops/`, `cache/` folders.
 - Custom theme tokens and embedded fonts (`theme.rs`); screens are modules
   rather than XAML.
 - GPUI 0.3 has no built-in text field: the shell routes key events to one
-  active field with append/backspace/Enter/Shift+Enter/Ctrl+V support (no IME or
-  selection/cursor movement).
+  active field with a custom editor (`editor.rs`) supporting cursor movement,
+  selection, Left/Right/Home/End/Delete, undo/redo, Ctrl+A/C/X/V, masked
+  passwords and Enter/Shift+Enter semantics. IME composition and mouse-drag
+  field/message selection remain unsupported; block Copy actions cover
+  messages and excerpts.
+- Keyboard/focus discipline includes per-control focus handles, visible focus
+  rings, Tab/Shift+Tab, roles/labels, Enter/Space activation, Ctrl+1–5 screen
+  navigation, Ctrl+B chat panel, Ctrl+F screen/document search, Ctrl+G PDF page
+  jump, Ctrl+±/0 zoom, Ctrl+/ or F1 Help, and Alt+Left back. The Help overlay
+  lists shortcuts and glossary terms.
+- Reader: fit-width PDF pages with zoom, page jump and in-page search; EPUB
+  paragraph/Shift-click range selection with excerpt preview and token/cost
+  labels; persisted reading appearance. Covers are generated on a worker with
+  tinted-initial placeholders and negative-result caching.
+- Material (Q22): content cards/reading sheets are opaque vellum with stronger
+  paper gradients, double tooled frames and visible page-stack shadows;
+  translucency is reserved for dark leather-glass chrome and dialogs. GPUI has
+  no native backdrop blur. Desk shadows are warm umber/espresso and beige page
+  edges (no green/forest cast).
+- The anchored notice region provides Dismiss/Details, success auto-dismiss and
+  plain-language errors (`util::user_error`); window title, app_id, icon and
+  bounds are set and clamped to the work area.
 - Background operations (provider sends/compaction, URL/remote downloads, skills
   runs, model listing) run on threads and report through channels polled by the
   shell; UI state is updated and repainted via `cx.notify()`.

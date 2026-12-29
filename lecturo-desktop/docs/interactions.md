@@ -8,6 +8,17 @@
 > [ADR 0002](adr/0002-drafts-are-unsent-conversations.md). Affected: S17, S19,
 > S20, S24, S27, S32, S33 and whatever they are cited by.
 
+> **Implementation update (2026-12-30).** `status.md` is the live coverage map.
+> The Rust + GPUI app now has keyboard focus/roles and a shortcut set,
+> cursor/selection/undo editing, copy actions and clickable links, persisted
+> unsent composer drafts, PDF fit/zoom/page-jump/search, EPUB paragraph/range
+> selection, confirmation dialogs for destructive actions, grouped Settings
+> with dirty guards, library/chat search, Help/shortcuts/glossary, provider
+> readiness, async covers, window title/bounds, anchored alerts, and the Q22
+> **opaque vellum** material decision (warm umber shadows; no green cast). The
+> older Saved-queue labels below are historical; current product vocabulary is
+> Draft / Conversation (CONTEXT.md).
+
 Desktop/computer adaptation of the Android interaction spec (`lecturo-interactions.md`
 in the mobile repo). Same scenario IDs; every input is translated to mouse + keyboard
 and every platform object to its desktop equivalent. Where the desktop port already
@@ -16,22 +27,26 @@ implements a scenario it is marked **[built]**; otherwise it is **(planned)**.
 - Pointer: **click** = primary (select/open), **right-click** = context menu,
   **double-click** = open, **drag** = select text / adjust handles / drop files.
 - Keyboard: **Esc** = Back (see G1), **Alt+Left** = Back, **arrows / PageUp /
-  PageDown / Space** = scroll, **Ctrl+C / Ctrl+A** = copy / select all,
-  **Ctrl+F** = find (planned), **Enter** = confirm.
-- Window: resizable, minimum 1040×640; the shell is a **nav rail** (Library,
-  Saved, Chats, Settings) plus a **docked right panel** for chat.
+  PageDown / Space** = scroll, **Ctrl+C / Ctrl+A / Ctrl+X / Ctrl+V / Ctrl+Z**
+  = edit/clipboard, **Ctrl+F** = find, **Ctrl+G** = page jump,
+  **Ctrl+Plus/Minus/0** = zoom, **Ctrl+1…5** = screens, **Ctrl+B** = panel,
+  **F1 / Ctrl+/** = Help, **Enter** = confirm.
+- Window: resizable, initial size clamped to the display work area with a
+  minimum of 1024×700; named title and app_id; the shell is a **nav rail**
+  (Library, Reader when a document is open, Chats, Settings, Skills) plus a
+  **docked right panel** for chat.
 
 ## 0. Cast
 
 | Object | Meaning |
 |---|---|
 | Document | A PDF or EPUB copied into `~/.local/share/lecturo/documents`, one row in `documents` |
-| Saved item | An excerpt + locator + document, waiting to be asked about |
+| Draft | A conversation whose first message has not yet been sent; captured from an excerpt/screenshot |
 | Conversation | A chat, seeded by a frozen excerpt (or screenshot) |
 | Message | One user or assistant turn; some are compaction summaries |
-| Prompt / skill | A saved prompt; *(planned)* a book-level skill, installable from a catalog |
+| Prompt / skill | A user-authored prompt; a skill installable from a catalog and run against extracted document text |
 | Remote item | One entry from Calibre (OPDS) or Zotero (Web API) |
-| Background run *(planned)* | One skill applied to one book, run by the app |
+| Background run | One skill applied to one document; its result lands as a conversation/run record |
 
 ## 1. Global rules
 
@@ -114,37 +129,37 @@ reader says so instead of failing; if its bytes are not a book, it says that.
 that remote libraries are untouched. Confirm removes the file, the
 saved rows and the document row. Today the trash removes immediately.
 
-### S7 — Calibre: sync, browse, search *(planned)*
+### S7 — Calibre: sync, browse, search **[built]**
 *Condition:* the Calibre tab, with a server URL configured.
 *Narration:* **Sync** lists the root catalog; a catalog row browses into it and
 Back/Esc steps out; **Search** uses the server's OPDS search when it declares one,
 and says so when it does not. A failing server shows its error inline and leaves
 the other tabs alone.
 
-### S8 — Zotero: sync and search *(planned)*
+### S8 — Zotero: sync and search **[built]**
 *Condition:* the Zotero tab, with user id and API key configured.
 *Narration:* Sync lists the user's PDF/EPUB attachments; Search queries them. A
 bad key surfaces the HTTP failure inline.
 
-### S9 — Download a remote item *(planned)*
+### S9 — Download a remote item **[built]**
 *Condition:* a downloadable row is clicked.
 *Narration:* the file is fetched with the source's headers, saved, opened in the
 reader, and linked to the remote item (source, remote id, URL). The row then reads
 as downloaded.
 
-### S10 — Open an already-downloaded remote item *(planned)*
+### S10 — Open an already-downloaded remote item **[built]**
 *Condition:* the row's remote item has a local document.
 *Narration:* the local copy opens with no network. If its file is missing, the
 stale row is removed and the item is downloaded again. A second copy is never
 written while one exists.
 
-### S11 — Mark a downloaded remote item *(planned)*
+### S11 — Mark a downloaded remote item **[built]**
 *Condition:* a local document was downloaded from this source and remote id.
 *Narration:* the row's trailing arrow becomes a check and its meta line says
 "Downloaded". The mark is per format: a downloaded EPUB does not mark the PDF
 beside it. Deleting the local document unmarks the row.
 
-### S12 — Calibre: two formats, two documents *(planned)*
+### S12 — Calibre: two formats, two documents **[built]**
 *Condition:* one OPDS entry offers an EPUB and a PDF.
 *Narration:* the catalog lists two rows, "EPUB"/"PDF" in their meta lines, each
 downloaded, marked and opened on its own.
@@ -160,9 +175,11 @@ Failure to open is a sentence, not a crash.
 
 ### S14 — Reading controls **[built]**
 *Condition:* the book is open.
-*Narration:* the top bar holds back, title, **Save selection**, **Ask AI**, the
-**model picker** and the chat toggle. EPUB adds Previous / Contents / Next under
-the page. Scroll with the wheel, arrows, PageUp/PageDown or Space.
+*Narration:* the top bar holds back, title, **Ask AI**, **Contents**, the chat
+toggle, a labelled overflow (screenshot, reading appearance, provider/model
+readiness) and EPUB Previous / Next. PDFs add fit-width/zoom, page jump and
+in-page search. Scroll with the wheel, arrows, PageUp/PageDown or Space;
+Ctrl+F searches, Ctrl+G jumps to a page, Ctrl+±/0 zooms.
 
 ### S15 — EPUB chapter stepping **[built]**
 *Condition:* an EPUB with more than one resource.
@@ -182,16 +199,17 @@ triple-click a paragraph).
 top bar's **Save** and **Ask AI** act on them and the reader offers a right-click **Save** / **Ask AI** menu (plus Ctrl+S /
 Ctrl+Enter). **PDF** text is rendered natively too, so selection is the same.
 
-### S18 — Adjust a PDF selection *(planned)*
+### S18 — Adjust a PDF selection *(not applicable)*
 *Condition:* a PDF selection exists.
-*Narration:* dragging the viewer's handle at either end extends that end; drawn
-pickers follow the page, its scroll and the zoom. A selection can run past a page
-boundary: each picker is placed on its own page.
+*Narration:* Desktop uses a mouse drag-select rectangle on PDFium word boxes;
+the platform selection handles of mobile do not apply. A selection can be
+copied or turned into a draft.
 
-### S19 — Save a selection **[built]**
-*Condition:* **Save** in the top bar (or, planned, the context menu).
-*Narration:* the text and its locator (PDF page, EPUB chapter) go to Saved; a
-status line confirms; the selection clears. The same excerpt can be saved twice.
+### S19 — Capture an excerpt **[built]**
+*Condition:* **Ask AI** with a selection (or a whole-chapter/label action).
+*Narration:* the text and its locator (PDF page, EPUB position) become a draft's
+frozen excerpt; the docked panel opens with the draft. There is no separate
+Saved queue; the excerpt is copied with the draft's Copy action.
 
 ### S20 — Ask AI about a selection **[built]**
 *Condition:* **Ask AI** in the top bar (or, planned, the context menu).
@@ -203,12 +221,11 @@ reading position is untouched.
 *Narration:* **Esc** clears the selection. It does not leave the document or close
 anything else. With no selection, Esc behaves per G1.
 
-### S22 — Screenshot a passage **[built, partial]**
+### S22 — Screenshot a passage **[built]**
 *Condition:* the screenshot action; the chosen model can read images.
-*Narration:* the camera captures the visible reading area and opens a draft with
-the image as its context; the image is sent to the provider on the first message.
-Scanned PDFs (the WebKit surface) cannot be captured yet, and drag-to-crop is not
-built — the whole visible page is captured.
+*Narration:* drag-to-crop captures a PDF page region and opens a draft with the
+image as its context; the image is sent to the provider on the first message.
+EPUB chapter capture is labelled honestly with its character/token cost.
 
 ### S23 — Model picker **[built]**
 *Condition:* the model control in the reader top bar.
@@ -218,9 +235,10 @@ next reply. The reader shows the active provider by name.
 
 ### S24 — Open a document's chat **[built]**
 *Condition:* the chat toggle. Its target is the pending draft, else the document's
-active conversation (newest by engagement), else the chats list.
-*Narration:* the panel shows that target. While a reply is in flight with the panel
-closed, the counter/status shows activity.
+active conversation (newest by engagement), else an empty docked panel.
+*Narration:* the panel always stays docked; with no conversation it offers New
+conversation, prompts, and an explicit Open Chats action. While a reply is in
+flight with the panel closed, the counter/status shows activity.
 
 ### S25 — Collapse the panel **[built]**
 *Condition:* the panel's close button, or **Esc**.
@@ -236,18 +254,17 @@ sends. Esc puts the panel away (and returns focus to the reader).
 ### S27 — Send the first message (draft) **[built]**
 *Condition:* a draft with an excerpt or image.
 *Narration:* the conversation is created with the excerpt as its frozen context,
-the first message names it, and the reply is written. On success the saved item
-leaves Saved and the draft becomes the open conversation. If the model never
-answers — a timeout, a bad key — the just-created conversation is rolled back: the
-excerpt stays in Saved and the draft stays to retry.
+the first message names it, and the reply is written. On success the draft
+becomes the open conversation. If the model never answers — a timeout, a bad
+key — the conversation is rolled back and the draft stays to retry; the typed
+composer text is preserved.
 
-### S28 — Model timeout *(planned)*
+### S28 — Model timeout **[built]**
 *Condition:* a completion times out.
-*Narration:* the failure surfaces where it happened — a draft leaves nothing
-behind but the draft itself, an existing conversation an error line — and the
-reader can retry by sending again. There is **no automatic retry yet** (the
-status doc lists it as planned; the interaction were written before the code
-caught up).
+*Narration:* a timed-out completion gets one retry; if it fails again the
+failure surfaces where it happened — a draft leaves nothing behind but the draft
+itself, an existing conversation an error line — and the reader can Retry.
+Streaming can be stopped and remains retryable.
 
 ### S29 — Conversation: send, switch, rename **[built]**
 *Condition:* an open conversation.
@@ -262,23 +279,24 @@ superseded; "Conversation compacted" is shown. If there is not, "Nothing to
 compact yet". The token counter reflects the active context.
 
 ### S31 — Prompt chips **[built]**
-*Condition:* saved prompts exist.
+*Condition:* prompts exist.
 *Narration:* chips sit above the composer in a draft and in an open conversation;
 clicking one sends the prompt together with whatever is already typed.
 
-## 4. Saved
+## 4. Drafts
 
-### S32 — Saved while reading **[built, as a screen]**
-*Condition:* the bookmark icon in the reader.
-*Narration:* Saved opens with the reading position preserved (a docked side panel
-is the desktop equivalent of the mobile sheet). Rows can be removed; opening one
-shows its draft in the panel.
+### S32 — Drafts while reading **[built]**
+*Condition:* the reader chat action with a pending draft, active conversation,
+or neither.
+*Narration:* the docked panel opens on the draft or conversation; with neither it
+shows an empty dock with New conversation, prompts, and an explicit Open Chats
+action. Composer text is persisted per conversation.
 
-### S33 — The Saved screen **[built]**
-*Condition:* **Saved** in the nav rail.
-*Narration:* the list behaves like a cart: rows clamp to three lines, trash
-removes one, **Clear all** empties it, and clicking a row opens a draft. Empty
-state points at selection.
+### S33 — The drafts list **[built]**
+*Condition:* the **Drafts** tab in Chats.
+*Narration:* rows clamp to three lines, show preview/date/provider, and support
+open, rename, and confirmed delete; an empty state points at selection. Rows
+are searched alongside conversations.
 
 ## 5. Chats
 
@@ -286,7 +304,7 @@ state points at selection.
 *Condition:* the Chats screen.
 *Narration:* newest first; each row shows title, its excerpt clamped, metadata and
 provider/date. Rename and delete are per row; delete removes the messages with it.
-A **+** starts a conversation from a saved excerpt.
+A **+** starts a conversation from an excerpt or prompt.
 
 ## 6. Settings
 
@@ -302,7 +320,7 @@ install id is the bearer).
 *Narration:* Calibre address + credentials, Zotero user id + API key; **Save
 servers** stores them (keys encrypted).
 
-### S37 — Saved prompts **[built]**
+### S37 — Prompts **[built]**
 *Condition:* the prompts section.
 *Narration:* add / edit / delete, **capped at twelve**, each a title and a body,
 used as chips.
@@ -351,30 +369,30 @@ flow is refused with the reason. Free skills are unaffected.
 
 ### X1 — Provider not configured **[built]**
 *Condition:* sending with no API key.
-*Narration:* the message fails with "No API key configured for «Provider»"; a draft
-rolls back (S27), an existing conversation keeps the attempt's error line.
+*Narration:* readiness is shown in the rail card and composer before sending;
+Send is blocked with a Set up action, and a draft's input is preserved while the
+user opens Settings to configure the provider.
 
 ### X2 — No network **[built]**
 *Condition:* any remote call with no connectivity.
 *Narration:* the call fails with its message where it was requested; the library,
-Saved and chats are unaffected.
+drafts and chats are unaffected.
 
 ### X3 — Missing file **[built]**
 *Condition:* a document's file was removed outside the app.
 *Narration:* opening says "Could not open «title»: the document's file is missing";
-for a remote-downloaded document, clicking its remote row fetches it again
-*(planned)*.
+for a remote-downloaded document, clicking its remote row fetches it again.
 
 ### X4 — Deleted document **[built]**
 *Condition:* a document is deleted while its chats exist.
-*Narration:* the saved excerpts for it go with the file; conversations stay (they
-are history) and still open, though their locator no longer resolves.
+*Narration:* local excerpts/drafts tied to it go with the file; conversations stay
+(they are history) and still open, though their locator no longer resolves.
 
 ### X5 — Process death **[built]**
 *Condition:* the app is killed.
 *Narration:* on relaunch the library shows what persisted; an open book reopens at
-its stored position; the panel's in-memory draft is gone, unless it was already
-sent.
+its stored position; an unsent conversation stays a draft and persisted composer
+text returns.
 
 ## 9. Platform mapping (Android → desktop)
 
@@ -389,7 +407,7 @@ sent.
 | DataStore | `settings.json` |
 | AndroidKeyStore (AES/GCM) | OS secret service (libsecret-compatible), session-only fallback with warning |
 | WebView + Readium | GPUI native reader: EPUB extracted chapters + PDFium PDF pages |
-| Floating selection action mode | OS context menu + reader top-bar Save / Ask AI |
+| Floating selection action mode | OS context menu + reader top-bar Ask AI / copy |
 | Rotation / font scale / locale | Window resize / system theme / DPI |
 | Insets, IME padding | Window layout; composer pinned to panel bottom |
 | Device screenshot + crop | Region capture of the rendered page |
@@ -397,7 +415,6 @@ sent.
 ## 10. Open decisions (desktop)
 
 - Wheel-scrolling while a selection is active in the PDF viewer.
-- Whether Saved opens as a docked side panel or keeps replacing the main content.
-- A shortcut set (Ctrl+F find, Ctrl+S save selection, Ctrl+Enter send).
 - Scheduled triggers and cloud execution for skills.
 - Signing skills once they can do more than hold a prompt.
+- Multi-select document delete and OS file associations.

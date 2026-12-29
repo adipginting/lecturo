@@ -5,6 +5,7 @@
 //! compaction budget, `supports_vision` gates image context, and message roles
 //! / summary flags come from the fixture-pinned `MessageRole`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::{anyhow, bail, Result};
@@ -276,12 +277,43 @@ impl ChatService {
         self.send_with(conversation_id, provider_id, text, Some(on_delta))
     }
 
+    /// Streaming send with a cancellation flag. When the flag is raised the
+    /// provider stream stops at the next chunk boundary and the stored outcome
+    /// reports `Stopped.` instead of a failure.
+    pub fn send_streaming_cancellable(
+        &self,
+        conversation_id: &str,
+        provider_id: &str,
+        text: &str,
+        on_delta: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> Result<SendOutcome> {
+        self.send_with_cancel(
+            conversation_id,
+            provider_id,
+            text,
+            Some(on_delta),
+            Some(cancel),
+        )
+    }
+
     fn send_with(
         &self,
         conversation_id: &str,
         provider_id: &str,
         text: &str,
         on_delta: Option<&mut dyn FnMut(&str)>,
+    ) -> Result<SendOutcome> {
+        self.send_with_cancel(conversation_id, provider_id, text, on_delta, None)
+    }
+
+    fn send_with_cancel(
+        &self,
+        conversation_id: &str,
+        provider_id: &str,
+        text: &str,
+        on_delta: Option<&mut dyn FnMut(&str)>,
+        cancel: Option<&AtomicBool>,
     ) -> Result<SendOutcome> {
         let text = text.trim();
         if text.is_empty() {
@@ -305,7 +337,17 @@ impl ChatService {
         let user = Message::user(conversation_id, text, asked_at);
         self.chats.insert_message(&user)?;
 
-        let result = self.answer(provider_id, &conversation, on_delta);
+        let result = self.answer(provider_id, &conversation, on_delta, cancel);
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Ok(SendOutcome {
+                user,
+                assistant: None,
+                became_sent: false,
+                title: conversation.title.clone(),
+                prompt_tokens: None,
+                error: Some("Stopped.".to_owned()),
+            });
+        }
         match result {
             Ok(reply) => self.finish_reply(&conversation, reply, text, user),
             Err(error) => Ok(SendOutcome {
@@ -324,7 +366,7 @@ impl ChatService {
     /// was stored then, so retrying only needs the provider call and the
     /// same success bookkeeping [`ChatService::send`] does.
     pub fn retry_last(&self, conversation_id: &str, provider_id: &str) -> Result<SendOutcome> {
-        self.retry_last_with(conversation_id, provider_id, None)
+        self.retry_last_with(conversation_id, provider_id, None, None)
     }
 
     /// Streaming form of [`ChatService::retry_last`].
@@ -334,7 +376,19 @@ impl ChatService {
         provider_id: &str,
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<SendOutcome> {
-        self.retry_last_with(conversation_id, provider_id, Some(on_delta))
+        self.retry_last_with(conversation_id, provider_id, Some(on_delta), None)
+    }
+
+    /// Streaming retry with a cancellation flag, mirroring
+    /// [`ChatService::send_streaming_cancellable`].
+    pub fn retry_last_streaming_cancellable(
+        &self,
+        conversation_id: &str,
+        provider_id: &str,
+        on_delta: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> Result<SendOutcome> {
+        self.retry_last_with(conversation_id, provider_id, Some(on_delta), Some(cancel))
     }
 
     fn retry_last_with(
@@ -342,6 +396,7 @@ impl ChatService {
         conversation_id: &str,
         provider_id: &str,
         on_delta: Option<&mut dyn FnMut(&str)>,
+        cancel: Option<&AtomicBool>,
     ) -> Result<SendOutcome> {
         let conversation = self
             .chats
@@ -360,7 +415,17 @@ impl ChatService {
             bail!("The last message was already answered.");
         }
         let asked_text = user.text.clone();
-        let result = self.answer(provider_id, &conversation, on_delta);
+        let result = self.answer(provider_id, &conversation, on_delta, cancel);
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Ok(SendOutcome {
+                user,
+                assistant: None,
+                became_sent: false,
+                title: conversation.title.clone(),
+                prompt_tokens: None,
+                error: Some("Stopped.".to_owned()),
+            });
+        }
         match result {
             Ok(reply) => self.finish_reply(&conversation, reply, &asked_text, user),
             Err(error) => Ok(SendOutcome {
@@ -451,6 +516,7 @@ impl ChatService {
         provider_id: &str,
         conversation: &Conversation,
         on_delta: Option<&mut dyn FnMut(&str)>,
+        cancel: Option<&AtomicBool>,
     ) -> Result<ChatReply> {
         let settings = self.load_settings()?;
         let history = self.active_history(&conversation.id)?;
@@ -462,7 +528,7 @@ impl ChatService {
             history,
             conversation.context_image_path.clone(),
         )?;
-        self.complete_request_streaming(provider_id, &request, on_delta)
+        self.complete_request_streaming(provider_id, &request, on_delta, cancel)
     }
 
     fn complete_request_streaming(
@@ -470,6 +536,7 @@ impl ChatService {
         provider_id: &str,
         request: &ChatRequest,
         on_delta: Option<&mut dyn FnMut(&str)>,
+        cancel: Option<&AtomicBool>,
     ) -> Result<ChatReply> {
         if let Some(on_delta) = on_delta {
             if self.provider_routing {
@@ -482,7 +549,7 @@ impl ChatService {
                         }
                         on_delta(fragment);
                     };
-                    client.complete_streaming(request, &mut forward)
+                    client.complete_streaming_cancellable(request, &mut forward, cancel)
                 };
                 return match first {
                     Ok(reply) => Ok(reply),
@@ -490,7 +557,10 @@ impl ChatService {
                     // the blocking path; once a fragment arrived, a retry
                     // could duplicate visible text.
                     Err(error) if !received && is_timeout_error(&error) => {
-                        client.complete_streaming(request, on_delta)
+                        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                            return Err(anyhow!("Stopped."));
+                        }
+                        client.complete_streaming_cancellable(request, on_delta, cancel)
                     }
                     Err(error) => Err(error),
                 };
