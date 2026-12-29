@@ -24,6 +24,23 @@ The Rust relay and desktop share the pure [`crates/lecturo-domain`](crates/lectu
 crate from the root Cargo workspace; all clients run the same golden fixtures
 in their test suites.
 
+## Screenshots
+
+| Website | Desktop |
+|---|---|
+| <img src="docs/screenshots/web.png" alt="Lecturo website reader showing a parchment PDF page, Ask AI, and the Antiquarian Glass desk backdrop" width="420"> | <img src="docs/screenshots/desktop.png" alt="Lecturo desktop reader with parchment reading sheet, leather rail, and docked chat panel" width="420"> |
+| Reader — parchment page, Ask AI, and the reading loop | Reader + docked chat — PDFium sheet and readiness |
+
+**In brief.** Lecturo is one reading-and-asking idea: select a passage, turn it
+into a frozen excerpt on a **draft**, and let the first reply make it a
+**conversation**. The website is a fullstack, multi-user app with a server-side
+library; the desktop app is a native Rust + GPUI reader with PDFium, SQLite, and
+the OS secret store. Both share the **Antiquarian Glass** system — candlelit
+leather desk, dark leather-glass chrome, warm vellum and aged parchment,
+wax-seal oxblood and brass accents — and the same
+read → excerpt → draft → conversation loop. The screenshots above are the
+current built clients.
+
 ## The loop
 
 1. **Read** a document, with the last position restored.
