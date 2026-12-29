@@ -4,6 +4,9 @@ The small Rust server behind the app's **Lecturo Cloud** provider: testers point
 the app at a relay instead of bringing their own API key, and the relay holds
 the one upstream key and meters what each install may spend.
 
+The relay has no UI. Its client apps share the Antiquarian Glass design system
+documented in [`docs/design/antiquarian-glass.md`](../docs/design/antiquarian-glass.md).
+
 It exists to be boring. One process, one external dependency (the upstream
 API), and one piece of state: a counter per device per day. It does not log
 messages, store conversations, or see anything it does not have to pass

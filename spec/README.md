@@ -19,6 +19,10 @@ divergences; the fixtures here pin the shared rules so drift fails tests.
 4. **No UI, transport, or storage rules.** Those vary by platform; only pure
    domain rules and wire contracts belong here.
 
+The shared client visual language (Antiquarian Glass) is documented separately
+in [`docs/design/antiquarian-glass.md`](../docs/design/antiquarian-glass.md) and
+is intentionally not part of these domain fixtures.
+
 ## Fixtures
 
 | File | Rule | Applies to |

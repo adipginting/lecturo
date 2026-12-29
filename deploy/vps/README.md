@@ -14,6 +14,10 @@ Caddy routes `WEB_DOMAIN` → `web:8787` and `RELAY_DOMAIN` → `relay:8787`.
 Data lives in named Docker volumes: `lecturo_postgres_data`,
 `lecturo_seaweed_data`, `lecturo_relay_data`, plus Caddy's certificate volumes.
 
+The `web` container serves the current Antiquarian Glass web UI; its theme
+assets are bundled into the image (shared contract:
+[`docs/design/antiquarian-glass.md`](../../docs/design/antiquarian-glass.md)).
+
 ## Prerequisites
 
 - A Linux VPS (Debian/Ubuntu recommended; 2 vCPU / 4 GB RAM / 20+ GB disk is a
