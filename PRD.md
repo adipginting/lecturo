@@ -306,13 +306,13 @@ Mobile and P0 wherever the feature exists on the other clients.
 - Provider selection, and each provider's base URL, API key and model.
 - Server addresses and credentials for Calibre and Zotero.
 - Vision overrides per model, and the compaction threshold override.
-- **Saved prompts**: CRUD for custom prompt templates, capped at **twelve**.
+- **Prompts**: CRUD for custom prompt templates, capped at **twelve**.
   They appear as chips above the composer in the Draft screen and in an open
   conversation; tapping one sends it together with whatever is already typed.
 - API keys are **encrypted at rest** — AndroidKeyStore on mobile, the OS
   keychain on desktop, AES-256-GCM server-side on web — never stored in plain
   text, never committed.
-- **Done when**: keys and servers survive restart, a saved prompt visibly changes
+- **Done when**: keys and servers survive restart, a prompt visibly changes
   chatbot behaviour, and no secret appears in the repo.
 
 ### F7 — Library covers (P2)
@@ -382,16 +382,17 @@ difference · **Gap** = not yet at parity.
 | Auth | n/a | Email+password (Argon2id), httpOnly session | n/a |
 | Drafts model | Conversation with null `sentAt` | Same | Same |
 | Screenshots | `PixelCopy` crop of the rendered surface | Crop in browser | Drag-to-crop the rendered surface |
-| Selection UI | Platform menu + drawn PDF handles | Native selection | Drag-select on PDFium word boxes · chapter capture for EPUB |
+| Selection UI | Platform menu + drawn PDF handles | Native selection | Drag-select on PDFium word boxes · EPUB paragraph/range selection |
 | Chat surface | Non-modal bottom sheet | Sheet (compact) / overlay (medium) / docked 400px (expanded) | Docked Panel, never modal |
 | Providers | OpenAI/Kimi/OpenRouter/DeepSeek, Anthropic, Lecturo relay | Same, proxied server-side | Same, incl. Lecturo Cloud by device id |
 | Key storage | AndroidKeyStore | AES-256-GCM server-side, never returned | OS secret service (Secret Service/D-Bus) |
-| Skills outcome | Insight list per document | Skills surface planned | Skill run → Conversation (divergence) |
+| Skills outcome | Insight list per document | Built skills API/UI | Skill run → Conversation (divergence) |
 | Providers keys | On device | Never in the browser | On device |
 
 ### 9.3 Mobile — the reference
 
-- Kotlin, Jetpack Compose (Material 3), single Gradle module, MVVM; `:domain`
+- Kotlin, Jetpack Compose with Material 3 and the Antiquarian Glass theme layer,
+  single Gradle module, MVVM; `:domain`
   holds pure vocabulary/invariants with no Android or Room dependency, exposing
   ports the `data/` adapters implement.
 - Storage: Room (documents, conversations, messages, prompts) + DataStore
@@ -404,6 +405,16 @@ difference · **Gap** = not yet at parity.
 - The reader's panel is deliberately **not modal** — a scrim would stop the page
   being read. Back dismisses a selection before it does anything else.
 - `lecturo-relay/` is the shared Lecturo Cloud server.
+- **UI hardening (2026-12-30):** provider readiness and a Configure-model path
+  precede the first send; the reader has one primary chat action with a
+  labelled overflow and restored title; Readium EPUB and PDF surrounds use the
+  Antiquarian paper/dark treatment (with a reading-appearance preference);
+  system Back clears multi-select and steps out of Calibre browsing; imports
+  and remote downloads keep the library visible with progress/cancel; send
+  failures preserve the typed input; Settings uses accordion groups with dirty
+  guards, validation, IME insets, and 48dp targets; PDF skill runs are refused
+  before the tap. **222 app + 52 domain tests** pass; emulator visuals remain
+  unverified on the current host (no `/dev/kvm`).
 
 ### 9.4 Desktop — specialized
 
@@ -416,11 +427,19 @@ difference · **Gap** = not yet at parity.
   remote-library behaviour.
 - Native specializations: a **Panel** docked beside the page rather than a
   sheet over it; SQLite with hand-written migrations (schema v2, UUIDv7 ids);
-  PDFium drag-selection/crop and EPUB chapter capture; provider keys in the OS
+  PDFium drag-selection/crop and EPUB paragraph/range selection; provider keys in the OS
   secret service (session-only fallback with warning); `LECTURO_DATA_DIR` data
-  under `~/.local/share/lecturo-gpui`; GPUI text input is a custom
-  append/backspace/Enter/Ctrl+V field (no IME/selection yet); Markdown subset
-  and simplified TeX-to-Unicode instead of KaTeX.
+  under `~/.local/share/lecturo-gpui`; a custom text editor with cursor/
+  selection/undo/clipboard (no IME or mouse text selection yet); Markdown
+  subset with clickable safe links and simplified TeX-to-Unicode instead of
+  KaTeX. Keyboard focus/roles, Tab traversal and shortcuts, copy actions,
+  persisted unsent drafts, PDF fit-width/zoom/page-jump/search, confirmations,
+  library/chat search, Help/shortcuts, worker-thread covers, and provider
+  readiness are built.
+- **Material (Q22):** GPUI has no native backdrop blur, so desktop panels and
+  reading sheets are **opaque vellum sheets** with double tooled frames and
+  page-stack edge shadows; translucency is reserved for dark leather-glass
+  chrome and dialogs. Shadows are warm umber/espresso (no green cast).
 - **Skills produce conversations, not insights** — recorded divergence from
   mobile, to be reconciled.
 - The desktop implements only the **Expanded** web breakpoint.
@@ -438,11 +457,19 @@ difference · **Gap** = not yet at parity.
   sheet), Medium (600–1023 — nav rail, chat overlay), Expanded (≥1024 — wide
   rail, chat docked 400px). Reading measure centres at 680–700px on wide screens.
 - Installable **PWA**, app-shell caching, writes online-only.
-- i18n: English now, wired for Indonesian later.
+- i18n: English only in this pass; the incomplete Indonesian switch was removed
+  rather than shipping a half-translated UI.
 - Deployment: a single Node 24 runtime (Docker image, SSR + API in-process) +
   Postgres + S3-compatible BlobStore.
 - Calibre/Zotero are proxied server-side; provider keys are per-provider and
   write-only over the API.
+- **UI hardening (2026-12-30):** streamed appends to an open conversation,
+  conversation restoration through `?conversation=`, fit-width PDFs, isolated
+  per-conversation streams, loading/error/sample states, multiline composer,
+  delivery states, accessible TOC/toolbar, medium chat drawers, keyboard rows,
+  provider-draft safety, tabbed Settings with per-panel loading, and
+  forced-colors/coarse-pointer fixes. **674 tests pass** (20 skipped without
+  Postgres); typecheck, build, and Prettier are green.
 
 ### 9.6 Shared, non-negotiable invariants
 
@@ -516,9 +543,9 @@ since adopted ports and an application layer (ADR 0003).
 | **Performance** | Library lists must not stall on covers; reads/opens must feel immediate; model calls allow a long timeout (30s connect/read/write on mobile) because replies stream token by token. |
 | **Resilience** | A failing remote source surfaces inline and never blocks the others; a failed send or compaction never loses a turn or a Draft. |
 | **Portability** | A new renderer must be replaceable without a data migration — positions are opaque. |
-| **Accessibility** | Material 3 components and the platform's own selection menus; focus/hover/disabled states specified in the design system. |
-| **i18n** | English first; Indonesian wired where the client supports it. |
-| **Testing** | Pure logic (conversation rules, compaction budget, parsers, capture geometry, file-signature checks) is unit-tested on every client. Rendering and gestures are driven on-device and reviewed. |
+| **Accessibility** | WCAG AA (4.5:1 normal text, 3:1 large/UI); platform selection menus and Material 3 components where native; keyboard/focus/disabled states; reduced-transparency, forced-colors, reduced-motion and coarse-pointer fallbacks specified in the Antiquarian Glass design system. |
+| **i18n** | English only in this pass; the incomplete Indonesian switch was removed rather than shipping a half-translated UI. |
+| **Testing** | Pure logic (conversation rules, compaction budget, parsers, capture geometry, file-signature checks) is unit-tested on every client. Rendering and gestures are driven on-device and reviewed; current verified counts are Web 674 (20 skipped without Postgres), Android 222 app + 52 domain, Desktop 122. Android emulator/device verification needs a KVM-capable host or device. |
 
 ## 11. Success metrics (proposed)
 
@@ -552,12 +579,14 @@ preserves §9.6, and has no secret in the repo.
 | Lecturo Cloud / relay | Built (`lecturo-relay/`) | Relay URL wired | Built (device-id cloud) |
 | Accounts | n/a | Built | n/a |
 | Architecture (DDD, §9.7) | Domain pure + ports; no application layer; 1 Room leak | Domain + server application/ports/adapters (TypeScript fullstack) | Rust: shared domain crate + application ports/adapters + GPUI UI |
+| Visual system | Antiquarian Glass over Material 3; Haze on fixed chrome | Antiquarian Glass, real `backdrop-filter` | Antiquarian Glass, opaque vellum (Q22) |
 
-Known gaps to close (see each client's `docs/status.md` or `docs/architecture.md`
-for the authoritative list): desktop multi-select delete and OS file
-associations/share-sheet intake, full Markdown/KaTeX rendering, in-EPUB
-selection, and live Calibre/Zotero verification; mobile book-context layers and
-retrieval; and the layering gaps in §9.7.
+Known gaps after the 2026-12-30 hardening pass (see each client's
+`docs/status.md` or `docs/architecture.md` for the authoritative list): desktop
+multi-select delete, OS file associations/share-sheet intake, full Markdown/
+KaTeX rendering, and live Calibre/Zotero verification; mobile book-context
+layers/retrieval and runtime visual verification on a device; and the layering
+gaps in §9.7. P3 polish and unselected P2 critique findings remain deferred.
 
 ## 13. Open questions
 
@@ -568,7 +597,7 @@ retrieval; and the layering gaps in §9.7.
 | Q3 | When does retrieval arrive, and does it run on-device first? | Architecture | Preference: on-device embeddings, relay fallback. |
 | Q4 | Do the web accounts and the mobile device identity ever unify into one account? | Product | The relay's device id is "the thing a future account hangs off". |
 | Q5 | Should the desktop implement Medium/Compact layouts, or stay Expanded-only? | Design | Desktop is Expanded-only today. |
-| Q6 | i18n rollout (Indonesian) — which client first, and does it gate web release? | Product | Web is wired; mobile not specified. |
+| Q6 | i18n rollout (Indonesian) — which client first, and does it gate web release? | Product | Deferred; the incomplete switch was removed from Web until a full dictionary exists. |
 | Q7 | Finish the DDD migration — when does each non-chat context move behind a port, and which client's layering is the template? | Architecture | Web is the ports reference; mobile the domain reference (§9.7). |
 
 ## 14. Appendix — document map
@@ -580,6 +609,7 @@ retrieval; and the layering gaps in §9.7.
 | `lecturo-android/docs/interactions.md` | Every interaction, as conditions and narrations |
 | `lecturo-desktop/docs/plan.md`, `docs/status.md`, `docs/interactions.md` | Desktop plan, coverage matrix, desktop-adapted interactions |
 | `lecturo-web/README.md`, `lecturo-web/api/openapi.yaml`, `lecturo-web/web/src/server/README.md` | Web/client decisions and the API contract |
+| `docs/design/antiquarian-glass.md` | Shared Antiquarian Glass palette, tiers, accessibility and platform limits |
 | `*/CONTEXT.md` | Canonical vocabulary, per client (shared + platform-specific) |
 | `*/docs/adr/` | Decisions that are hard to reverse |
 
