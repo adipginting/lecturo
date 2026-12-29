@@ -726,7 +726,7 @@ impl DesktopApp {
             .min_h(px(0.0))
             .child(self.screen_header(
                 "Settings",
-                "Connect a chat provider, choose how surfaces look, and manage saved prompts. Servers and diagnostics live under Advanced.",
+                "Connect a chat provider, choose how surfaces look, and manage prompts. Servers and diagnostics live under Advanced.",
                 "settings-chat-toggle",
                 cx,
             ));
@@ -1190,7 +1190,7 @@ impl DesktopApp {
         );
         if self.saved_prompts.is_empty() {
             prompts_card = prompts_card.child(widgets::meta(
-                "No saved prompts yet. They appear as chips in the chat panel and can start a draft.",
+                "No prompts yet. They appear as chips in the chat panel and can start a draft.",
             ));
         } else {
             for prompt in &self.saved_prompts {

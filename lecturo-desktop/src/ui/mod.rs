@@ -2674,7 +2674,7 @@ impl DesktopApp {
                                         .text_color(rgb(theme::CREAM))
                                         .child("Lecturo"),
                                 )
-                                .child(widgets::chrome_meta("Read · Save · Ask")),
+                                .child(widgets::chrome_meta("Read · Excerpt · Ask")),
                         )
                     })
                     .when(collapsed, |this| {

@@ -697,7 +697,7 @@ impl DesktopApp {
                     format!("More prompts · {}", total - 3),
                     false,
                 )
-                .control_focus(&handle, "Show all saved prompts", Role::Button)
+                .control_focus(&handle, "Show all prompts", Role::Button)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.panel_prompt_menu_open = !this.panel_prompt_menu_open;
                     cx.notify();
@@ -1005,7 +1005,7 @@ impl DesktopApp {
                     .overflow_y_scroll()
                     .p_3()
                     .child(widgets::meta(
-                        "Start a new conversation here, or capture a passage from the reader. Saved prompts can start a draft too.",
+                        "Start a new conversation here, or capture a passage from the reader. Prompts can start a draft too.",
                     ))
                     .child(
                         widgets::primary_button("panel-new-conversation", "New conversation")
