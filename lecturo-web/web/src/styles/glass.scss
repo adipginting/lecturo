@@ -1,0 +1,379 @@
+// Antiquarian Glass — theme layer for Lecturo.
+//
+// Glass is vellum held over a candlelit leather desk, not pastel aurora:
+//   Tier 1  chrome          dark leather-glass, cream text, brass hairlines
+//   Tier 2  panels/cards    warm vellum-glass, sepia ink, brass border
+//   Tier 3  overlays        lamplit vellum glass
+//   Tier 4  content         solid aged parchment (no blur)
+//
+// Four surfaces switch to opaque fallbacks through `--l-glass-*` tokens:
+//   * user preference   html[data-glass='reduced']
+//   * OS preference     prefers-reduced-transparency: reduce
+//   * contrast needs    prefers-contrast: more
+//   * forced colors     forced-colors: active
+//   * no backdrop blur  @supports not (backdrop-filter: ...)
+//
+// `tokens.scss` is generated and deliberately untouched; theme overrides live
+// here instead. Dark tokens are prepared at the bottom without a switcher.
+
+@use './glass-mixins' as glass;
+
+:root {
+  color-scheme: light;
+
+  // ---- Material token overrides (palette only; type/spacing stay generated) ----
+  --l-surface: #f4e8cf;
+  --l-surface-low: #efe0c0;
+  --l-surface-container: #f1e4c8;
+  --l-surface-high: #e8d5aa;
+  --l-on-surface: #2a1b12;
+  --l-on-surface-variant: #5b4532;
+  --l-primary: #7a2e2a;
+  --l-primary-container: #ecd9b6;
+  --l-on-primary-container: #3b1a17;
+  --l-secondary-container: #e8d5a9;
+  --l-on-secondary-container: #2a1b12;
+  --l-outline: #8a7359;
+  --l-outline-variant: #cdb78c;
+  --l-selection: #d9b46a;
+  --l-white: #fffdf7;
+
+  // ---- Core Antiquarian palette ----
+  --l-parchment: #f4e8cf;
+  --l-parchment-light: #fbf3e2;
+  --l-parchment-aged: #ead9b4;
+  --l-sepia: #2a1b12;
+  --l-sepia-muted: #5b4532;
+  --l-leather: #241710;
+  --l-oxblood: #4a1f1d;
+  --l-russet: #6b3a26;
+  --l-forest: #1f332a;
+  --l-wax: #7a2e2a;
+  --l-brass: #b5893f;
+  --l-brass-light: #d9b46a;
+  --l-cream: #f3e5c8;
+  --l-verdigris: #3f6350;
+  --l-error: #8c2f2f;
+
+  // ---- Blur & optical filters ----
+  --l-glass-blur-sm: 12px;
+  --l-glass-blur: 18px;
+  --l-glass-blur-lg: 28px;
+  --l-glass-blur-chrome: 24px;
+  --l-glass-overlay-blur: 8px;
+  --l-glass-saturate: 115%;
+  --l-glass-chrome-saturate: 125%;
+  --l-glass-overlay-saturate: 120%;
+
+  // ---- Tier 1 — chrome (dark leather-glass) ----
+  --l-glass-chrome-fill: linear-gradient(
+    150deg,
+    rgb(53 32 22 / 78%) 0%,
+    rgb(36 23 16 / 66%) 52%,
+    rgb(58 28 23 / 72%) 100%
+  );
+  --l-glass-chrome-fill-solid: #241710;
+  --l-glass-chrome-hover: rgb(243 229 200 / 10%);
+  --l-glass-chrome-active: linear-gradient(135deg, #8a3832 0%, #7a2e2a 52%, #642522 100%);
+  --l-glass-chrome-border: rgb(213 176 107 / 45%);
+  --l-glass-chrome-border-strong: rgb(213 176 107 / 68%);
+  --l-glass-chrome-highlight: inset 0 1px 0 rgb(255 232 184 / 14%), inset 0 -1px 0 rgb(0 0 0 / 20%);
+  --l-glass-chrome-shadow: 0 18px 42px rgb(8 5 3 / 36%), 0 4px 12px rgb(8 5 3 / 24%);
+  --l-glass-chrome-shadow-sm: 0 10px 24px -14px rgb(8 5 3 / 46%);
+  --l-glass-chrome-text: #f3e5c8;
+  --l-glass-chrome-text-muted: #d9c5a2;
+  --l-glass-chrome-stroke: rgb(243 229 200 / 14%);
+
+  // ---- Tier 2 — vellum-glass panels ----
+  --l-glass-vellum-fill: linear-gradient(
+    150deg,
+    rgb(250 242 223 / 78%) 0%,
+    rgb(247 237 214 / 70%) 49%,
+    rgb(243 231 205 / 72%) 100%
+  );
+  --l-glass-vellum-fill-strong: linear-gradient(
+    150deg,
+    rgb(251 244 228 / 88%) 0%,
+    rgb(247 236 214 / 80%) 100%
+  );
+  --l-glass-vellum-hover: linear-gradient(
+    150deg,
+    rgb(252 246 231 / 86%) 0%,
+    rgb(246 235 212 / 78%) 100%
+  );
+  --l-glass-vellum-border: rgb(190 149 78 / 45%);
+  --l-glass-vellum-border-strong: rgb(190 149 78 / 62%);
+  --l-glass-vellum-highlight:
+    inset 0 1px 0 rgb(255 251 235 / 60%), inset 0 -1px 0 rgb(122 78 36 / 6%);
+  --l-glass-vellum-shadow: 0 14px 36px rgb(22 12 7 / 28%);
+  --l-glass-vellum-shadow-sm: 0 6px 18px -10px rgb(22 12 7 / 30%), 0 1px 2px rgb(22 12 7 / 16%);
+  --l-glass-vellum-hover-shadow: 0 16px 30px -18px rgb(22 12 7 / 38%);
+
+  // Text on vellum-glass. The darker muted/oxblood steps keep 4.5:1 against
+  // the 0.72 vellum fill even where it sits over the darkest desk.
+  --l-ink-on-vellum: #2a1b12;
+  --l-ink-muted-on-vellum: #453224;
+  --l-accent-ink-on-vellum: #742b27;
+  --l-glass-ink: var(--l-ink-on-vellum);
+  --l-glass-ink-muted: var(--l-ink-muted-on-vellum);
+  --l-glass-accent-ink: var(--l-accent-ink-on-vellum);
+  --l-glass-field-ink: #2a1b12;
+  --l-glass-placeholder: #6a5544;
+
+  // ---- Tier 3 — lamplit vellum overlays ----
+  --l-glass-lamp-fill: linear-gradient(
+    150deg,
+    rgb(251 244 228 / 90%) 0%,
+    rgb(247 237 214 / 84%) 100%
+  );
+  --l-glass-lamp-hover: linear-gradient(
+    150deg,
+    rgb(253 247 234 / 94%) 0%,
+    rgb(249 240 221 / 88%) 100%
+  );
+  --l-glass-lamp-border: rgb(201 164 92 / 60%);
+  --l-glass-lamp-border-strong: rgb(201 164 92 / 78%);
+  --l-glass-lamp-highlight: inset 0 1px 0 rgb(255 252 240 / 72%);
+  --l-glass-lamp-shadow: 0 34px 84px rgb(10 6 3 / 48%), 0 12px 28px rgb(10 6 3 / 28%);
+
+  // ---- Tier 4 — solid parchment content ----
+  --l-glass-paper: #f4e8cf;
+  --l-glass-paper-lifted: #fbf3e2;
+  --l-glass-paper-aged: #ead9b4;
+  --l-glass-code: #efe0bf;
+  --l-glass-paper-border: rgb(153 112 55 / 34%);
+  --l-glass-paper-highlight: inset 0 1px 0 rgb(255 252 242 / 65%);
+  --l-glass-paper-shadow: 0 22px 60px rgb(8 5 3 / 42%), 0 4px 14px rgb(8 5 3 / 24%);
+  --l-glass-row: linear-gradient(150deg, rgb(250 243 226 / 94%) 0%, rgb(244 233 211 / 92%) 100%);
+  --l-glass-row-hover: linear-gradient(
+    150deg,
+    rgb(252 247 235 / 98%) 0%,
+    rgb(247 238 219 / 96%) 100%
+  );
+  --l-glass-row-solid: #f6ecd6;
+  --l-glass-bubble-assistant: rgb(250 242 223 / 92%);
+  --l-glass-bubble-user: #e8d5a9;
+  --l-glass-excerpt: #efe0bf;
+  --l-glass-field: #fbf3e2;
+  --l-glass-field-focus: #fff9ec;
+  --l-glass-tab-active: #f0e1bf;
+  --l-glass-tab-hover: rgb(246 235 212 / 72%);
+  --l-glass-nav-active: var(--l-glass-chrome-active);
+
+  // ---- Shared compatibility aliases ----
+  --l-glass-fill: var(--l-glass-vellum-fill);
+  --l-glass-fill-soft: var(--l-glass-vellum-fill);
+  --l-glass-fill-strong: var(--l-glass-vellum-fill-strong);
+  --l-glass-fill-solid: var(--l-glass-vellum-fill-strong);
+  --l-glass-card: var(--l-glass-vellum-fill);
+  --l-glass-card-hover: var(--l-glass-vellum-hover);
+  --l-glass-rail: var(--l-glass-chrome-fill);
+  --l-glass-topbar: var(--l-glass-chrome-fill);
+  --l-glass-sheet: var(--l-glass-lamp-fill);
+  --l-glass-border: var(--l-glass-vellum-border);
+  --l-glass-border-soft: rgb(190 149 78 / 28%);
+  --l-glass-border-strong: var(--l-glass-lamp-border-strong);
+  --l-glass-stroke: rgb(111 77 38 / 26%);
+  --l-glass-stroke-strong: rgb(111 77 38 / 44%);
+  --l-glass-outline: #8a7359;
+  --l-glass-highlight: var(--l-glass-vellum-highlight);
+  --l-glass-highlight-soft: inset 0 1px 0 rgb(255 251 235 / 52%);
+  --l-glass-inner-shadow: inset 0 1px 3px rgb(84 54 23 / 12%);
+  --l-glass-shadow-xs: 0 1px 2px rgb(18 10 5 / 22%);
+  --l-glass-shadow-sm: 0 6px 16px -10px rgb(18 10 5 / 32%);
+  --l-glass-shadow: var(--l-glass-vellum-shadow);
+  --l-glass-shadow-lg: var(--l-glass-lamp-shadow);
+  --l-glass-shadow-primary: 0 12px 26px -10px rgb(122 46 42 / 55%), 0 2px 4px rgb(71 24 21 / 26%);
+  --l-glass-shadow-nav: 0 12px 26px -10px rgb(8 5 3 / 50%), inset 0 1px 0 rgb(255 232 184 / 22%);
+  --l-glass-primary: #7a2e2a;
+  --l-glass-primary-hover: #8c3933;
+  --l-glass-primary-active: #672623;
+  --l-glass-focus-ring: #5b1f1c;
+  --l-glass-focus: 0 0 0 4px rgb(122 46 42 / 22%);
+  --l-glass-overlay: rgb(13 8 5 / 54%);
+  --l-glass-scrollbar: rgb(213 176 107 / 40%);
+  --l-glass-scrollbar-hover: rgb(213 176 107 / 62%);
+  --l-glass-selection: rgb(181 137 63 / 32%);
+  --l-glass-selection-on-dark: rgb(217 180 106 / 38%);
+  --l-glass-error: #8c2f2f;
+  --l-glass-error-fill: #f7e1d8;
+  --l-glass-error-border: rgb(140 47 47 / 42%);
+  --l-glass-success: #2f5c45;
+  --l-glass-warning-fill: #f5e6c8;
+
+  // ---- Static candlelit library-desk backdrop ----
+  --l-ambient-base: #1c110c;
+  --l-ambient-warm: #2e1a11;
+  --l-ambient-leather: #241710;
+  --l-ambient-oxblood: #4a1f1d;
+  --l-ambient-russet: #6b3a26;
+  --l-ambient-forest: #1f332a;
+  --l-ambient-candle: rgb(255 199 120 / 28%);
+  --l-ambient-grain-opacity: 0.065;
+  --l-ambient-vignette: rgb(7 4 2 / 66%);
+}
+
+// Prepared future dark theme: tokens only, no switcher is exposed in this pass.
+:root[data-theme='dark'] {
+  @include glass.dark-tokens;
+}
+
+// ---- Accessible solid fallbacks ---------------------------------------------
+
+:root[data-glass='reduced'] {
+  @include glass.solid-tokens;
+}
+
+// Unsupported backdrop-filter: never leave text on a transparent pane.
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    @include glass.solid-tokens;
+  }
+}
+
+// Follow the OS when the person has not made an explicit choice. SSR output has
+// no data-glass attribute, so this also covers the first paint. An explicit
+// `data-glass='full'` (chosen in Settings) is excluded so that choice wins.
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-glass='full']) {
+    @include glass.solid-tokens;
+  }
+}
+
+// More contrast is never overridden by the glass choice.
+@media (prefers-contrast: more) {
+  :root {
+    @include glass.solid-tokens;
+    --l-on-surface-variant: #322218;
+    --l-ink-muted-on-vellum: #2a1b12;
+    --l-glass-ink-muted: #2a1b12;
+    --l-glass-chrome-text-muted: #f3e5c8;
+    --l-glass-chrome-border: rgb(217 180 106 / 85%);
+    --l-glass-chrome-border-strong: rgb(217 180 106 / 95%);
+    --l-glass-vellum-border: rgb(107 73 34 / 85%);
+    --l-glass-vellum-border-strong: rgb(107 73 34 / 95%);
+    --l-glass-lamp-border: rgb(107 73 34 / 85%);
+    --l-glass-lamp-border-strong: rgb(107 73 34 / 95%);
+    --l-glass-stroke: rgb(60 38 16 / 70%);
+    --l-glass-stroke-strong: rgb(60 38 16 / 88%);
+    --l-glass-shadow: 0 2px 0 rgb(22 12 7 / 28%);
+    --l-glass-shadow-sm: 0 1px 0 rgb(22 12 7 / 26%);
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    @include glass.solid-tokens;
+    --l-glass-chrome-border: ButtonText;
+    --l-glass-chrome-border-strong: ButtonText;
+    --l-glass-vellum-border: ButtonText;
+    --l-glass-vellum-border-strong: ButtonText;
+    --l-glass-lamp-border: ButtonText;
+    --l-glass-lamp-border-strong: ButtonText;
+    --l-glass-stroke: ButtonText;
+    --l-glass-stroke-strong: ButtonText;
+    --l-glass-outline: ButtonText;
+    --l-glass-focus-ring: Highlight;
+    --l-glass-focus: none;
+    --l-glass-selection: Highlight;
+    --l-glass-scrollbar: ButtonText;
+    --l-glass-scrollbar-hover: ButtonText;
+  }
+}
+
+// ---- Shared glass surfaces --------------------------------------------------
+
+.glass-chrome {
+  @include glass.surface(
+    var(--l-glass-chrome-fill),
+    var(--l-glass-chrome-border),
+    var(--l-glass-chrome-shadow),
+    var(--l-glass-blur-chrome),
+    var(--l-glass-chrome-highlight),
+    var(--l-glass-chrome-saturate)
+  );
+  color: var(--l-glass-chrome-text);
+}
+
+.glass-panel {
+  @include glass.surface(
+    var(--l-glass-vellum-fill),
+    var(--l-glass-vellum-border),
+    var(--l-glass-vellum-shadow),
+    var(--l-glass-blur),
+    var(--l-glass-vellum-highlight),
+    var(--l-glass-saturate)
+  );
+  position: relative;
+  border-radius: var(--l-radius-sheet);
+  color: var(--l-glass-ink);
+  --l-on-surface-variant: var(--l-glass-ink-muted);
+}
+
+.glass-sheet {
+  @include glass.surface(
+    var(--l-glass-lamp-fill),
+    var(--l-glass-lamp-border-strong),
+    var(--l-glass-lamp-shadow),
+    var(--l-glass-blur-lg),
+    var(--l-glass-lamp-highlight),
+    var(--l-glass-overlay-saturate)
+  );
+  position: relative;
+  border-radius: var(--l-radius-sheet);
+  color: var(--l-glass-ink);
+  --l-on-surface-variant: var(--l-glass-ink-muted);
+}
+
+// Dropdowns, popovers and context menus (Tier 3 lamplit vellum).
+.glass-menu,
+[role='menu'] {
+  @include glass.surface(
+    var(--l-glass-lamp-fill),
+    var(--l-glass-lamp-border-strong),
+    var(--l-glass-lamp-shadow),
+    var(--l-glass-blur-lg),
+    var(--l-glass-lamp-highlight),
+    var(--l-glass-overlay-saturate)
+  );
+  min-width: 180px;
+  padding: 6px;
+  border-radius: 20px;
+  color: var(--l-glass-ink);
+}
+
+.glass-menu__item,
+[role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--l-body-sm-size);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+
+  &:hover {
+    background: var(--l-glass-active);
+  }
+
+  &:focus-visible {
+    background: var(--l-glass-active);
+    outline: 2px solid var(--l-glass-focus-ring);
+    outline-offset: -2px;
+  }
+
+  &[data-disabled],
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}

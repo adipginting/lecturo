@@ -32,3 +32,15 @@ export function readMarketplaceUrl(): string {
 export function writeMarketplaceUrl(url: string): void {
   writeStorage('lecturo.marketplace', url);
 }
+
+/** `null` means the user has not chosen yet, so the OS preference applies. */
+export type GlassPreference = 'full' | 'reduced';
+
+export function readGlassPreference(): GlassPreference | null {
+  const stored = readStorage('lecturo.glass');
+  return stored === 'full' || stored === 'reduced' ? stored : null;
+}
+
+export function writeGlassPreference(preference: GlassPreference): void {
+  writeStorage('lecturo.glass', preference);
+}

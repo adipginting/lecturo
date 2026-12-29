@@ -79,3 +79,8 @@ The server-side record of a signed-in browser; the cookie carries an opaque
 token, the database a hash of it. A session is a web transport concern, not part
 of the domain.
 _Avoid_: Login, token, account
+
+UI visual terms (Antiquarian Glass, chrome/panel/overlay/solid tiers,
+reduced-transparency preference) are defined in the repository-wide
+[`docs/design/antiquarian-glass.md`](../docs/design/antiquarian-glass.md); they
+do not change the canonical product vocabulary above.

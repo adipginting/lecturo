@@ -1,8 +1,8 @@
 # Lecturo Web
 
 Responsive web client for Lecturo — a PDF/EPUB reader where text selected while
-reading becomes a saved excerpt, and each excerpt becomes an LLM conversation
-with that passage as its frozen context.
+reading becomes an excerpt on a draft (an unsent conversation), whose first
+reply turns it into a conversation with that passage as its frozen context.
 
 Monorepo:
 
@@ -21,14 +21,14 @@ Monorepo:
 | Users | Multi-user accounts, each private, no sharing in v1 |
 | Reader | In-browser: pdf.js (PDF) + epubjs (EPUB; Readium-derived) |
 | Responsive | One adaptive shell — compact <600, medium 600–1023, expanded ≥1024 |
-| UI | React Router v8 framework mode + React 19 + Radix primitives, themed from Penpot tokens; hybrid SSR served by the Node runtime |
+| UI | React Router v8 framework mode + React 19 + Radix primitives, Antiquarian Glass theme over Penpot layout tokens; hybrid SSR served by the Node runtime |
 | LLM keys | Server-side proxy; browser never holds a provider key |
 | API | REST/JSON + OpenAPI, SSE for streaming |
 | Data | Postgres + **S3-compatible BlobStore**: Cloudflare R2 (prod), SeaweedFS (local) |
 | Auth | Email + password (Argon2id), httpOnly cookie sessions; OIDC later |
 | Calibre/Zotero | Proxied server-side |
 | PWA | Installable, app-shell caching, writes online-only |
-| i18n | English now, wired for Indonesian later |
+| i18n | English only in this pass; the incomplete Indonesian switch was removed until fully translated |
 | Deployment | Single Node 24 runtime (non-root Docker image): SSR + API in-process, Postgres + S3-compatible blob store |
 
 ## Server architecture
@@ -41,7 +41,7 @@ web/src/server/
   api/          HTTP router, auth/CSRF middleware, one route table per feature
   identity/     users, sessions, password hashing, email/password validation
   documents/    PDF/EPUB byte sniffing, upload/URL import, positions, blob keys
-  prompts/      saved prompts (twelve cap)
+  prompts/      prompts (twelve cap)
   provider/     provider catalogue, encrypted per-provider credentials, models
   chat/         conversations, messages, compaction, context budget
   llm/          streaming LLM clients (OpenAI-compatible, Anthropic) + SSE
@@ -102,6 +102,10 @@ TEST_DATABASE_URL="postgres://postgres:postgres@localhost:55491/lecturo?sslmode=
 `pnpm build` produces the production artifacts; `pnpm start` runs
 `node build/server.mjs` on `LECTURO_ADDR` (default `:8787`).
 
+Current verification (2026-12-30): `pnpm typecheck`, `pnpm test` (**674 passed,
+20 skipped** without `TEST_DATABASE_URL`), `pnpm build`, and `pnpm format:check`
+are green.
+
 ## Docker
 
 For a complete production stack on a VPS (website + relay + Postgres +
@@ -140,8 +144,47 @@ hydration shell); `/login` and the API are server-rendered.
 
 ## Design
 
-The responsive design lives on the Penpot page `Lecturo Web` (boards `W0`–`W7`)
-and is exported to `docs/design/`. Tokens are in
+The UI uses **Antiquarian Glass** — glassmorphism over an old-book world of
+leather-bound covers and aged parchment sheets (see the global
+[`docs/design/antiquarian-glass.md`](../docs/design/antiquarian-glass.md)).
+The Web app is the canonical visual reference for the theme and uses real
+`backdrop-filter`:
+
+- **Theme layer:** `web/src/styles/glass.scss` and `_glass-mixins.scss` override
+  the generated Material color tokens (the Penpot `tokens.scss` values are not
+  hand-edited) and define the antiquarian palette, glass tiers, ambient desk
+  backdrop, grain/vignette, light-first tokens and prepared dark tokens.
+  Typography (Plus Jakarta Sans + Source Serif 4) and layout are unchanged.
+- **Glass hierarchy:** dark leather-glass chrome (nav rail/top bars/floating
+  selection pill), vellum-glass cards and docked chat panel, lamplit-vellum
+  dialogs/sheets/menus, and solid aged parchment for reading page, inputs,
+  code blocks, chat bubbles and scrolling rows. Blur is never applied to
+  scrolling rows, bubbles, reading canvas or inputs.
+- **Palette/actions:** parchment `#F4E8CF`/`#FBF3E2`/`#EAD9B4`, sepia ink
+  `#2A1B12`, leather/oxblood/forest backdrop, wax-seal oxblood `#7A2E2A`
+  primary actions with cream text, brass `#B5893F`/`#D9B46A` hairlines,
+  focus rings and active chips, verdigris `#3F6350` secondary accent.
+- **Motion/accessibility:** static grain/vignette backdrop, ~150ms
+  hover/press/focus transitions honored only outside reduced motion; WCAG AA
+  text contrast; solid fallbacks for `@supports not (backdrop-filter)`,
+  `prefers-reduced-transparency`, `prefers-contrast` and `forced-colors`.
+- **User control:** Settings → Appearance → **Glass effects** persists a
+  reduced-transparency preference (`data-glass="reduced"`) that disables blur
+  and translucency; no manual light/dark switcher ships in this pass (dark
+  tokens are prepared).
+
+**Hardening after the 2026-12-30 critique pass:** streaming appends to an open
+conversation, conversation restoration through `?conversation=`, fit-width PDFs,
+isolated per-conversation streams, explicit loading/error/sample states,
+multiline chat composer with delivery states, accessible TOC/toolbar, keyboard
+library/chat rows, provider drafts that cannot leak a key to another provider,
+tabbed Settings with per-panel loading/retry, medium chat drawers, forced-colors
+focus rings, coarse-pointer 44px targets, 16px compact inputs, and route-specific
+document titles. The shared library/chat/settings flows use the same loading,
+error and keyboard patterns.
+
+The responsive layout still comes from the Penpot page `Lecturo Web` (boards
+`W0`–`W7`) exported to `docs/design/`; layout/type tokens remain in
 [`docs/design/tokens.json`](docs/design/tokens.json) and
 [`docs/design/tokens.scss`](docs/design/tokens.scss).
 

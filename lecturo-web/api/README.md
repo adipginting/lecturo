@@ -20,3 +20,6 @@ Conventions baked into the contract:
 
 Resources: `documents`, `images`, `prompts`, `conversations`/`messages`, `provider`,
 `servers`, `remote` (calibre/zotero). A draft is a conversation with no `sentAt`.
+
+This HTTP contract is UI-agnostic; the current client visual system is
+Antiquarian Glass ([`docs/design/antiquarian-glass.md`](../../docs/design/antiquarian-glass.md)).

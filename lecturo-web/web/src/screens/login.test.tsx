@@ -84,6 +84,30 @@ describe('LoginScreen', () => {
     expect(screen.queryByText('Library route')).toBeNull();
   });
 
+  it('shows a busy label and live status while signing in', async () => {
+    let resolveLogin: ((response: Response) => void) | null = null;
+    mockFetch(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveLogin = resolve;
+        }),
+    );
+    renderLogin();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText('Email'), 'reader@example.com');
+    await user.type(screen.getByLabelText('Password'), 'a-long-enough-password');
+    const submit = submitButton('Sign in') as HTMLButtonElement;
+    await user.click(submit);
+
+    expect(submit.textContent).toBe('Signing in…');
+    expect(submit.disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('Signing in…');
+
+    resolveLogin!(jsonResponse(account));
+    await waitFor(() => expect(screen.getByText('Library route')).toBeTruthy());
+  });
+
   it('falls back to a generic message when the request fails unexpectedly', async () => {
     mockFetch(() => {
       throw new Error('network down');

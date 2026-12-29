@@ -1,9 +1,10 @@
 # Lecturo Web client
 
 The responsive web client, built with **React Router v8** in framework mode,
-**React 19.3**, TypeScript, Vite, Radix primitives, and the original Lecturo
-SCSS design tokens. The app is **fullstack**: the Node server renders the UI
-(hybrid SSR) and serves `/api/v1/*` in-process from `src/server/`.
+**React 19.3**, TypeScript, Vite, Radix primitives, and the **Antiquarian
+Glass** theme over the original Lecturo layout tokens. The app is **fullstack**:
+the Node server renders the UI (hybrid SSR) and serves `/api/v1/*` in-process
+from `src/server/`.
 
 ## Requirements
 
@@ -19,7 +20,7 @@ pnpm install
 pnpm dev          # http://localhost:5173; SSR + API in-process
 pnpm build        # build/client + build/server/index.js + build/server.mjs
 pnpm start        # node build/server.mjs (LECTURO_ADDR, default :8787)
-pnpm test         # Vitest; Postgres integration suites need TEST_DATABASE_URL
+pnpm test         # Vitest; 674 pass / 20 skipped without TEST_DATABASE_URL
 pnpm typecheck    # react-router typegen && tsc --noEmit
 pnpm format:check # Prettier for src plus the build/test configs
 pnpm api:types    # regenerate src/core/api-schema.d.ts from ../api/openapi.yaml
@@ -65,16 +66,20 @@ TEST_DATABASE_URL="postgres://postgres:postgres@localhost:55491/lecturo?sslmode=
   sniffing, error envelope), no framework or transport imports. Its tests load
   the canonical fixtures from the repository-root `spec/fixtures/`.
 - `src/core/` — typed OpenAPI client (`api.ts`, generated `api-schema.d.ts`),
-  SSE parsing, session store, auth guard, i18n, window classes, math/KaTeX, and
-  safe browser storage.
+  SSE parsing, session store, auth guard, i18n, window classes, math/KaTeX,
+  `glass.ts` (persisted transparency preference), and safe browser storage.
 - `src/screens/` — login, library, reader, chats, settings.
 - `src/components/chat-panel/` — streaming chat panel (optimistic user turn,
-  SSE, prompt chips, KaTeX rendering).
+  SSE, prompt chips, Markdown subset, KaTeX rendering); `confirm-dialog.tsx`
+  provides the shared destructive-action confirmation.
 - `src/shell/` — responsive shell: compact bottom navigation, medium rail,
   expanded rail with provider card. Protected screens guard in `clientLoader`.
-- `src/styles/tokens.scss` + `src/styles.scss` — the Penpot-derived design
-  tokens and shared visual primitives. Radix replaces Angular Material for
-  dialogs, tabs, and radio groups; no Tailwind/MUI/shadcn is used.
+- `src/styles/tokens.scss` + `src/styles.scss` — the Penpot-derived layout/type
+  tokens and shared visual primitives, with `glass.scss` + `_glass-mixins.scss`
+  overriding the Material colour tokens for Antiquarian Glass (tiers, desk
+  backdrop, grain/vignette, reduced-transparency and forced-colors fallbacks).
+  Radix replaces Angular Material for dialogs, tabs, and radio groups; no
+  Tailwind/MUI/shadcn is used.
 - `public/` — PWA manifest, icons, and the app-shell service worker (`sw.js`).
 
 `../api/openapi.yaml` is the HTTP contract; keys never leave the server.

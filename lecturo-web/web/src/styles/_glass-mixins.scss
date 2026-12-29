@@ -1,0 +1,225 @@
+// Reusable glassmorphism primitives for the Antiquarian Glass theme.
+// This partial emits no CSS on its own: it holds mixins plus the token sets
+// that switch the layer to opaque parchment/leather and the prepared dark theme.
+
+@mixin solid-tokens {
+  --l-glass-blur-sm: 0px;
+  --l-glass-blur: 0px;
+  --l-glass-blur-lg: 0px;
+  --l-glass-blur-chrome: 0px;
+  --l-glass-overlay-blur: 0px;
+  --l-glass-saturate: 100%;
+  --l-glass-chrome-saturate: 100%;
+  --l-glass-overlay-saturate: 100%;
+
+  // Tier 1 — opaquely bound leather chrome.
+  --l-glass-chrome-fill: linear-gradient(150deg, #38241a 0%, #241710 52%, #2f1a15 100%);
+  --l-glass-chrome-fill-solid: #241710;
+  --l-glass-chrome-hover: rgb(243 229 200 / 12%);
+  --l-glass-chrome-active: linear-gradient(135deg, #8a3832 0%, #7a2e2a 52%, #642522 100%);
+  --l-glass-chrome-border: rgb(213 176 107 / 58%);
+  --l-glass-chrome-border-strong: rgb(213 176 107 / 76%);
+  --l-glass-chrome-highlight: inset 0 1px 0 rgb(255 232 184 / 18%), inset 0 -1px 0 rgb(0 0 0 / 25%);
+  --l-glass-chrome-shadow: 0 14px 32px rgb(8 5 3 / 46%);
+  --l-glass-chrome-shadow-sm: 0 8px 20px -12px rgb(8 5 3 / 48%);
+
+  // Tier 2 — opaque vellum.
+  --l-glass-vellum-fill: linear-gradient(150deg, #fbf3e2 0%, #f4e8cf 100%);
+  --l-glass-vellum-fill-strong: linear-gradient(150deg, #fcf6e9 0%, #f6ecd6 100%);
+  --l-glass-vellum-hover: linear-gradient(150deg, #fcf6e9 0%, #f7edd8 100%);
+  --l-glass-vellum-border: rgb(168 124 58 / 66%);
+  --l-glass-vellum-border-strong: rgb(154 112 48 / 82%);
+  --l-glass-vellum-highlight: inset 0 1px 0 rgb(255 251 235 / 70%);
+  --l-glass-vellum-shadow: 0 10px 26px rgb(22 12 7 / 28%);
+  --l-glass-vellum-shadow-sm: 0 5px 14px -8px rgb(22 12 7 / 28%);
+  --l-glass-vellum-hover-shadow: 0 10px 22px -12px rgb(22 12 7 / 34%);
+
+  // Tier 3 — opaque lamplit vellum.
+  --l-glass-lamp-fill: linear-gradient(150deg, #fcf6e8 0%, #f7edd6 100%);
+  --l-glass-lamp-hover: linear-gradient(150deg, #fdf8ec 0%, #f9f0dd 100%);
+  --l-glass-lamp-border: rgb(185 143 73 / 72%);
+  --l-glass-lamp-border-strong: rgb(172 130 62 / 86%);
+  --l-glass-lamp-highlight: inset 0 1px 0 rgb(255 252 240 / 78%);
+  --l-glass-lamp-shadow: 0 22px 56px rgb(10 6 3 / 48%);
+
+  // Tier 4 — solid parchment content.
+  --l-glass-row: linear-gradient(150deg, #fbf3e2 0%, #f4e8cf 100%);
+  --l-glass-row-hover: linear-gradient(150deg, #fdf8ec 0%, #f7eed9 100%);
+  --l-glass-row-solid: #f6ecd6;
+  --l-glass-bubble-assistant: #faf2df;
+  --l-glass-bubble-user: #ead9b4;
+  --l-glass-excerpt: #efe0bf;
+  --l-glass-field: #fbf3e2;
+  --l-glass-field-focus: #fffaf0;
+  --l-glass-tab-active: #f0e1bf;
+  --l-glass-nav-active: linear-gradient(135deg, #8a3832 0%, #7a2e2a 52%, #642522 100%);
+
+  --l-glass-hover: #f2e4c7;
+  --l-glass-active: #ebd9b7;
+
+  --l-glass-border: var(--l-glass-vellum-border);
+  --l-glass-border-soft: rgb(168 124 58 / 36%);
+  --l-glass-border-strong: var(--l-glass-lamp-border-strong);
+  --l-glass-stroke: rgb(111 77 38 / 34%);
+  --l-glass-stroke-strong: rgb(111 77 38 / 52%);
+  --l-glass-outline: #7f674c;
+  --l-glass-shadow-xs: 0 1px 2px rgb(18 10 5 / 24%);
+  --l-glass-shadow-sm: 0 5px 14px -8px rgb(18 10 5 / 34%);
+  --l-glass-shadow: var(--l-glass-vellum-shadow);
+  --l-glass-shadow-lg: var(--l-glass-lamp-shadow);
+  --l-glass-shadow-primary: 0 10px 22px -12px rgb(89 32 29 / 48%);
+  --l-glass-shadow-nav: 0 10px 22px -12px rgb(8 5 3 / 48%);
+
+  --l-glass-primary: #7a2e2a;
+  --l-glass-primary-hover: #8a3832;
+  --l-glass-primary-active: #692724;
+  --l-glass-focus: 0 0 0 4px rgb(122 46 42 / 26%);
+  --l-glass-overlay: rgb(10 6 3 / 70%);
+}
+
+// Prepared future dark theme (token-only; no theme switcher this pass).
+@mixin dark-tokens {
+  --l-surface: #1d130d;
+  --l-surface-low: #231710;
+  --l-surface-container: #2b1d14;
+  --l-surface-high: #37251a;
+  --l-on-surface: #f3e5c8;
+  --l-on-surface-variant: #d5c09e;
+  --l-primary: #d18a80;
+  --l-primary-container: #4a2a24;
+  --l-on-primary-container: #f6e6d0;
+  --l-secondary-container: #3a291e;
+  --l-on-secondary-container: #f3e5c8;
+  --l-outline: #c2a878;
+  --l-outline-variant: #5a4533;
+  --l-selection: #6b4a26;
+  --l-white: #fffdf7;
+
+  --l-parchment: #2a1d14;
+  --l-parchment-light: #33231a;
+  --l-parchment-aged: #3f2c1f;
+  --l-sepia: #f3e5c8;
+  --l-sepia-muted: #d5c09e;
+  --l-error: #f0a8a0;
+
+  --l-glass-chrome-fill: linear-gradient(150deg, rgb(34 23 17 / 86%) 0%, rgb(22 15 11 / 78%) 100%);
+  --l-glass-chrome-fill-solid: #17100c;
+  --l-glass-chrome-border: rgb(213 176 107 / 42%);
+  --l-glass-chrome-border-strong: rgb(213 176 107 / 62%);
+  --l-glass-chrome-text: #f3e5c8;
+  --l-glass-chrome-text-muted: #d8c4a2;
+  --l-glass-chrome-hover: rgb(243 229 200 / 9%);
+  --l-glass-chrome-active: linear-gradient(135deg, #7a3732 0%, #5f2926 100%);
+  --l-glass-chrome-shadow: 0 16px 40px rgb(4 3 2 / 56%);
+  --l-glass-chrome-highlight: inset 0 1px 0 rgb(255 232 184 / 12%), inset 0 -1px 0 rgb(0 0 0 / 28%);
+
+  --l-glass-vellum-fill: linear-gradient(150deg, rgb(60 42 29 / 84%) 0%, rgb(42 29 20 / 72%) 100%);
+  --l-glass-vellum-fill-strong: linear-gradient(
+    150deg,
+    rgb(68 48 33 / 90%) 0%,
+    rgb(48 33 23 / 80%) 100%
+  );
+  --l-glass-vellum-hover: linear-gradient(150deg, rgb(72 51 35 / 92%) 0%, rgb(50 35 24 / 86%) 100%);
+  --l-glass-vellum-border: rgb(191 149 78 / 42%);
+  --l-glass-vellum-border-strong: rgb(201 164 92 / 62%);
+  --l-glass-vellum-highlight: inset 0 1px 0 rgb(255 232 184 / 16%);
+  --l-glass-vellum-shadow: 0 14px 36px rgb(4 3 2 / 42%);
+  --l-glass-vellum-shadow-sm: 0 6px 16px -10px rgb(4 3 2 / 42%);
+  --l-glass-vellum-hover-shadow: 0 12px 26px -14px rgb(4 3 2 / 48%);
+
+  --l-glass-lamp-fill: linear-gradient(150deg, rgb(68 48 33 / 94%) 0%, rgb(48 33 23 / 88%) 100%);
+  --l-glass-lamp-hover: linear-gradient(150deg, rgb(75 53 37 / 96%) 0%, rgb(54 37 26 / 92%) 100%);
+  --l-glass-lamp-border: rgb(201 164 92 / 58%);
+  --l-glass-lamp-border-strong: rgb(213 176 107 / 78%);
+  --l-glass-lamp-highlight: inset 0 1px 0 rgb(255 232 184 / 16%);
+  --l-glass-lamp-shadow: 0 28px 72px rgb(3 2 1 / 62%);
+
+  --l-glass-row: linear-gradient(150deg, rgb(56 39 27 / 96%) 0%, rgb(44 31 21 / 94%) 100%);
+  --l-glass-row-hover: linear-gradient(150deg, rgb(64 45 31 / 98%) 0%, rgb(50 35 24 / 96%) 100%);
+  --l-glass-row-solid: #33231a;
+  --l-glass-bubble-assistant: rgb(58 40 28 / 94%);
+  --l-glass-bubble-user: #4a3221;
+  --l-glass-excerpt: #3d2b1e;
+  --l-glass-field: #241810;
+  --l-glass-field-focus: #2d1e14;
+  --l-glass-tab-active: #4a3423;
+  --l-glass-nav-active: linear-gradient(135deg, #7a3732 0%, #5f2926 100%);
+  --l-glass-hover: #3b2a1d;
+  --l-glass-active: #453221;
+
+  --l-ink-on-vellum: #f3e5c8;
+  --l-ink-muted-on-vellum: #d5c09e;
+  --l-accent-ink-on-vellum: #e2b56b;
+  --l-glass-ink: #f3e5c8;
+  --l-glass-ink-muted: #d5c09e;
+  --l-glass-accent-ink: #e2b56b;
+  --l-glass-field-ink: #f3e5c8;
+  --l-glass-placeholder: #b8a483;
+
+  --l-glass-border: var(--l-glass-vellum-border);
+  --l-glass-border-soft: rgb(191 149 78 / 26%);
+  --l-glass-border-strong: var(--l-glass-lamp-border-strong);
+  --l-glass-stroke: rgb(213 176 107 / 24%);
+  --l-glass-stroke-strong: rgb(213 176 107 / 40%);
+  --l-glass-outline: #a28c6d;
+  --l-glass-highlight: inset 0 1px 0 rgb(255 232 184 / 16%);
+  --l-glass-highlight-soft: inset 0 1px 0 rgb(255 232 184 / 12%);
+  --l-glass-inner-shadow: inset 0 1px 3px rgb(0 0 0 / 28%);
+  --l-glass-shadow-xs: 0 1px 2px rgb(4 3 2 / 40%);
+  --l-glass-shadow-sm: 0 6px 16px -8px rgb(4 3 2 / 48%);
+  --l-glass-shadow: var(--l-glass-vellum-shadow);
+  --l-glass-shadow-lg: var(--l-glass-lamp-shadow);
+  --l-glass-shadow-primary: 0 12px 26px -10px rgb(0 0 0 / 56%);
+  --l-glass-shadow-nav: 0 12px 24px -10px rgb(4 3 2 / 56%);
+
+  --l-glass-primary: #a9473f;
+  --l-glass-primary-hover: #b8554c;
+  --l-glass-primary-active: #8f3a34;
+  --l-glass-focus-ring: #e2b56b;
+  --l-glass-focus: 0 0 0 4px rgb(226 181 107 / 26%);
+  --l-glass-overlay: rgb(4 3 2 / 72%);
+  --l-glass-error: #f0a8a0;
+  --l-glass-error-fill: #3b211d;
+  --l-glass-error-border: rgb(240 168 160 / 40%);
+  --l-glass-success: #9cc3ae;
+  --l-glass-warning-fill: #3a2c1c;
+  --l-glass-selection: rgb(226 181 107 / 28%);
+  --l-glass-selection-on-dark: rgb(226 181 107 / 34%);
+  --l-glass-scrollbar: rgb(213 176 107 / 34%);
+  --l-glass-scrollbar-hover: rgb(213 176 107 / 54%);
+
+  --l-ambient-base: #120d0a;
+  --l-ambient-warm: #1d130d;
+  --l-ambient-leather: #1c130e;
+  --l-ambient-oxblood: #3c1917;
+  --l-ambient-russet: #4e2b1c;
+  --l-ambient-forest: #15241d;
+  --l-ambient-candle: rgb(255 196 112 / 20%);
+  --l-ambient-grain-opacity: 0.08;
+  --l-ambient-vignette: rgb(3 2 1 / 72%);
+}
+
+@mixin surface(
+  $fill: var(--l-glass-vellum-fill),
+  $border: var(--l-glass-vellum-border),
+  $shadow: var(--l-glass-vellum-shadow),
+  $blur: var(--l-glass-blur),
+  $highlight: var(--l-glass-vellum-highlight),
+  $saturate: var(--l-glass-saturate)
+) {
+  background: $fill;
+  border: 1px solid $border;
+  box-shadow: $highlight, $shadow;
+  -webkit-backdrop-filter: blur($blur) saturate($saturate);
+  backdrop-filter: blur($blur) saturate($saturate);
+}
+
+@mixin interactive {
+  transition:
+    transform 150ms ease,
+    background-color 150ms ease,
+    background 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    color 150ms ease;
+}

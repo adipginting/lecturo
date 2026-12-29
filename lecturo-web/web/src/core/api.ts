@@ -277,6 +277,8 @@ export class ApiClient {
     conversationId: string,
     content: string,
     onDelta: (text: string) => void,
+    signal?: AbortSignal,
+    imageId?: string,
   ): Promise<MessageDto> {
     const response = await this.fetchImpl(
       `${this.baseUrl}/conversations/${encodeURIComponent(conversationId)}/messages`,
@@ -287,7 +289,8 @@ export class ApiClient {
           'Content-Type': 'application/json',
           'X-CSRF-Token': this.csrfToken(),
         },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify(imageId ? { content, imageId } : { content }),
+        signal: signal ?? null,
       },
     );
     if (!response.ok || !response.body) {
@@ -336,6 +339,9 @@ export class ApiClient {
     buffer += decoder.decode();
     if (buffer.trim().length > 0) handleEvent(buffer);
 
+    if (signal?.aborted) {
+      throw new DOMException('The reply was stopped.', 'AbortError');
+    }
     if (failure) throw failure;
     if (!done) throw new ApiError(502, 'upstream_failed', 'The reply ended unexpectedly.');
     return done;

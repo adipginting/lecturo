@@ -9,6 +9,8 @@ import {
   type LinksFunction,
   type MetaFunction,
 } from 'react-router';
+import { useGlassAttribute } from './core/glass';
+import { titleForPath } from './core/i18n';
 import { registerServiceWorker } from './core/pwa';
 import 'katex/dist/katex.min.css';
 import './styles.scss';
@@ -28,7 +30,7 @@ export const links: LinksFunction = () => [
   },
 ];
 
-export const meta: MetaFunction = () => [{ title: 'Lecturo' }];
+export const meta: MetaFunction = ({ location }) => [{ title: titleForPath(location.pathname) }];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -40,6 +42,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
+        <div className="ambient" aria-hidden="true">
+          <span className="ambient__glow ambient__glow--candle" />
+          <span className="ambient__glow ambient__glow--oxblood" />
+          <span className="ambient__glow ambient__glow--forest" />
+          <span className="ambient__glow ambient__glow--russet" />
+          <span className="ambient__grain" />
+        </div>
         {children}
         <ScrollRestoration />
         <Scripts />
@@ -57,13 +66,15 @@ export function HydrateFallback() {
     <div className="login">
       <div className="login__card">
         <h1 className="login__brand">Lecturo</h1>
-        <p className="login__tag">Read · Save · Ask</p>
+        <p className="login__tag">Read · Excerpt · Ask</p>
       </div>
     </div>
   );
 }
 
 export default function App() {
+  useGlassAttribute();
+
   useEffect(() => {
     registerServiceWorker();
   }, []);

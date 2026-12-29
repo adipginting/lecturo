@@ -206,6 +206,29 @@ describe('ApiClient', () => {
     expect(JSON.parse(String(call.init.body))).toEqual({ content: 'Hi' });
   });
 
+  it('passes an abort signal through to the streaming request', async () => {
+    const { fetch, calls } = recordingFetch(() =>
+      streamResponse([`event: done\ndata: ${JSON.stringify({ message })}\n\n`]),
+    );
+    const client = new ApiClient({ fetch });
+    const controller = new AbortController();
+
+    await client.streamMessage('c1', 'Hi', () => {}, controller.signal);
+
+    expect(calls[0]!.init.signal).toBe(controller.signal);
+  });
+
+  it('streams a screenshot turn with its imageId', async () => {
+    const { fetch, calls } = recordingFetch(() =>
+      streamResponse([`event: done\ndata: ${JSON.stringify({ message })}\n\n`]),
+    );
+    const client = new ApiClient({ fetch });
+
+    await client.streamMessage('c1', '', () => {}, undefined, 'img-1');
+
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ content: '', imageId: 'img-1' });
+  });
+
   it('surfaces an SSE error event as an ApiError', async () => {
     const payload = {
       event: 'error',

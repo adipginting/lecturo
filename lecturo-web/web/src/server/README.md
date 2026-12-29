@@ -6,6 +6,11 @@ server: Postgres persistence (embedded migrations), cookie sessions with CSRF,
 Argon2id passwords, an S3-compatible blob store, the streaming LLM proxy, and
 the 40 REST endpoints described by `lecturo-web/api/openapi.yaml`.
 
+The browser UI's current visual system is Antiquarian Glass; see
+[`docs/design/antiquarian-glass.md`](../../../../docs/design/antiquarian-glass.md)
+and [`web/README.md`](../../README.md). This server README covers the transport,
+persistence and API contract only.
+
 ## Run
 
 Development (hybrid SSR + in-process API; no `/api` proxy or separate server):

@@ -40,9 +40,16 @@ export default function LoginScreen() {
 
   return (
     <div className="login">
-      <form className="login__card" onSubmit={(event) => void submit(event)}>
+      <div className="login__panes" aria-hidden="true">
+        <span className="login__pane login__pane--back" />
+        <span className="login__pane login__pane--front" />
+      </div>
+      <form className="login__card" aria-busy={busy} onSubmit={(event) => void submit(event)}>
+        <span className="login__mark" aria-hidden="true">
+          <span className="ms">auto_stories</span>
+        </span>
         <h1 className="login__brand">Lecturo</h1>
-        <p className="login__tag">Read · Save · Ask</p>
+        <p className="login__tag">Read · Excerpt · Ask</p>
 
         <div className="segmented">
           <button
@@ -95,8 +102,20 @@ export default function LoginScreen() {
           </p>
         )}
 
+        {busy && (
+          <p className="sr-only" role="status" aria-live="polite">
+            {mode === 'register' ? 'Creating account…' : 'Signing in…'}
+          </p>
+        )}
+
         <button className="btn btn--filled login__submit" type="submit" disabled={busy}>
-          {mode === 'register' ? 'Create account' : 'Sign in'}
+          {busy
+            ? mode === 'register'
+              ? 'Creating account…'
+              : 'Signing in…'
+            : mode === 'register'
+              ? 'Create account'
+              : 'Sign in'}
         </button>
       </form>
     </div>

@@ -1,103 +1,56 @@
-import { useSyncExternalStore } from 'react';
-import { readStorage, writeStorage } from './storage';
-
-export type Locale = 'en' | 'id';
+/**
+ * English UI strings. A second locale ships only once its dictionary covers the
+ * whole app; until then the control to switch language is intentionally absent.
+ */
+export type Locale = 'en';
 
 export const DEFAULT_LOCALE: Locale = 'en';
 
-/**
- * Runtime strings. English ships now; Indonesian is one dictionary away and can
- * be selected without a rebuild.
- */
 export const DICTIONARIES: Record<Locale, Record<string, string>> = {
   en: {
+    'app.name': 'Lecturo',
+    'app.tag': 'Read · Excerpt · Ask',
+    'route.library': 'Library',
+    'route.chats': 'Chats',
+    'route.settings': 'Settings',
+    'route.login': 'Sign in',
+    'route.reader': 'Reader',
     'nav.library': 'Library',
-    'nav.saved': 'Saved',
     'nav.chats': 'Chats',
     'nav.settings': 'Settings',
-    'app.tag': 'Read · Save · Ask',
     'provider.label': 'CHAT PROVIDER',
-  },
-  id: {
-    'nav.library': 'Perpustakaan',
-    'nav.saved': 'Tersimpan',
-    'nav.chats': 'Obrolan',
-    'nav.settings': 'Pengaturan',
-    'app.tag': 'Baca · Simpan · Tanya',
-    'provider.label': 'PENYEDIA OBROLAN',
+    'settings.glass': 'Glass effects',
+    'settings.glass.hint':
+      'Translucent leather and vellum surfaces. Turn off to reduce transparency.',
   },
 };
-
-export function isLocale(value: unknown): value is Locale {
-  return value === 'en' || value === 'id';
-}
 
 export function translate(locale: Locale, key: string): string {
   return DICTIONARIES[locale][key] ?? DICTIONARIES.en[key] ?? key;
 }
 
-/** Pick the stored locale, else Indonesian for an `id`-* browser, else English. */
-export function detectLocale(stored: string | null, browserLanguage: string | undefined): Locale {
-  if (isLocale(stored)) return stored;
-  return browserLanguage?.toLowerCase().startsWith('id') ? 'id' : DEFAULT_LOCALE;
+/** Document title for a route path, using the same names as the UI. */
+export function titleForPath(pathname: string): string {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  let key: string | null = null;
+  if (path === '/login') key = 'route.login';
+  else if (path === '/' || path === '/library') key = 'route.library';
+  else if (path === '/chats') key = 'route.chats';
+  else if (path === '/settings') key = 'route.settings';
+  else if (path === '/reader' || path.startsWith('/reader/')) key = 'route.reader';
+  const name = translate(DEFAULT_LOCALE, key ?? 'app.name');
+  return key === null ? name : `${name} · ${translate(DEFAULT_LOCALE, 'app.name')}`;
 }
-
-function initialLocale(): Locale {
-  const browser =
-    typeof navigator !== 'undefined' && typeof navigator.language === 'string'
-      ? navigator.language
-      : undefined;
-  return detectLocale(readStorage('lecturo.locale'), browser);
-}
-
-export class I18nStore {
-  private current: Locale;
-  private readonly listeners = new Set<() => void>();
-
-  constructor(locale: Locale = initialLocale()) {
-    this.current = locale;
-  }
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-
-  getSnapshot = (): Locale => this.current;
-
-  getServerSnapshot = (): Locale => DEFAULT_LOCALE;
-
-  setLocale(locale: Locale): void {
-    if (locale === this.current) return;
-    this.current = locale;
-    writeStorage('lecturo.locale', locale);
-    for (const listener of this.listeners) listener();
-  }
-
-  t(key: string): string {
-    return translate(this.current, key);
-  }
-}
-
-export const i18nStore = new I18nStore();
 
 export interface I18n {
   readonly locale: Locale;
   t(key: string): string;
-  setLocale(locale: Locale): void;
 }
 
 export function useI18n(): I18n {
-  const locale = useSyncExternalStore(
-    i18nStore.subscribe,
-    i18nStore.getSnapshot,
-    i18nStore.getServerSnapshot,
-  );
+  const locale = DEFAULT_LOCALE;
   return {
     locale,
     t: (key) => translate(locale, key),
-    setLocale: (next) => i18nStore.setLocale(next),
   };
 }

@@ -1,6 +1,6 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
-import { i18nStore } from '../core/i18n';
+import { glassStore } from '../core/glass';
 import { layoutStore } from '../core/layout';
 import { sessionStore } from '../core/session';
 
@@ -18,10 +18,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   sessionStore.reset();
   layoutStore.setWidth(1024);
-  i18nStore.setLocale('en');
   try {
     localStorage.clear();
   } catch {
     /* no storage in this environment */
+  }
+  glassStore.reset();
+  if (typeof document !== 'undefined') {
+    document.documentElement.removeAttribute('data-glass');
   }
 });
