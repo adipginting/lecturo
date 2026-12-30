@@ -41,6 +41,26 @@ CARGO_HOME="$PWD/.cargo-home" LIBRARY_PATH="$PWD/.native-libs" \
   cargo run -p lecturo-desktop
 ```
 
+## Local install
+
+`scripts/install-local.sh` builds and installs Lecturo Desktop for the current
+user without touching the repository:
+
+```sh
+./lecturo-desktop/scripts/install-local.sh             # release build
+./lecturo-desktop/scripts/install-local.sh --debug     # faster dev build
+./lecturo-desktop/scripts/install-local.sh --skip-build
+./lecturo-desktop/scripts/install-local.sh --prefix /custom/prefix
+./lecturo-desktop/scripts/install-local.sh --uninstall
+```
+
+The default prefix is `~/.local`. The installer places the binary and bundled
+PDFium under `<prefix>/lib/lecturo`, a `lecturo` wrapper (and
+`lecturo-desktop` alias) in `<prefix>/bin`, and a desktop entry plus icon under
+`${XDG_DATA_HOME:-<prefix>/share}`. The wrapper sets `LECTURO_PDFIUM_PATH` when
+unset; user data in `~/.local/share/lecturo-gpui` is never removed by
+`--uninstall`. The build prerequisites above still apply.
+
 ## Data locations
 
 `LECTURO_DATA_DIR` overrides the default data directory:

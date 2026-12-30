@@ -19,6 +19,23 @@ cargo run -p lecturo-desktop -- /path/to/book.epub
 cargo test -p lecturo-desktop
 ```
 
+## Install locally
+
+From the repository root, build the release binary and install Lecturo Desktop
+for the current user:
+
+```sh
+./lecturo-desktop/scripts/install-local.sh
+```
+
+The script installs a `lecturo` launcher in `~/.local/bin`, the binary and
+bundled PDFium under `~/.local/lib/lecturo`, and an application-menu entry and
+icon under `~/.local/share`. It does not modify the repository or user data.
+Use `--debug` for a faster development build, `--skip-build` to reuse an
+existing binary, `--prefix DIR` for another prefix, or `--uninstall` to remove
+the installed files. See [`docs/development.md`](docs/development.md#local-install)
+for prerequisites and options.
+
 See [`docs/development.md`](docs/development.md) for Linux system packages and
 environment variables, [`docs/architecture.md`](docs/architecture.md) for the
 crate layout and data model, and [`docs/status.md`](docs/status.md) for the

@@ -199,6 +199,9 @@ cd lecturo-web/web && pnpm install && pnpm dev
 # Desktop (Linux; Rust toolchain pinned in rust-toolchain.toml)
 cargo run -p lecturo-desktop
 
+# Desktop local install (builds release and installs under ~/.local)
+./lecturo-desktop/scripts/install-local.sh
+
 # Relay / Lecturo Cloud
 UPSTREAM_BASE_URL=https://api.example.com/v1 \
 UPSTREAM_API_KEY=sk-... \
