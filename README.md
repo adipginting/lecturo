@@ -202,6 +202,9 @@ cargo run -p lecturo-desktop
 # Desktop local install (builds release and installs under ~/.local)
 ./lecturo-desktop/scripts/install-local.sh
 
+# Desktop Debian package (release build under lecturo-desktop/dist/)
+./lecturo-desktop/scripts/build-deb.sh
+
 # Relay / Lecturo Cloud
 UPSTREAM_BASE_URL=https://api.example.com/v1 \
 UPSTREAM_API_KEY=sk-... \

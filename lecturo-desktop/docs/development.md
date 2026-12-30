@@ -61,6 +61,25 @@ PDFium under `<prefix>/lib/lecturo`, a `lecturo` wrapper (and
 unset; user data in `~/.local/share/lecturo-gpui` is never removed by
 `--uninstall`. The build prerequisites above still apply.
 
+### Debian package
+
+`scripts/build-deb.sh` builds a system-wide Debian package from the same
+binary and bundled PDFium:
+
+```sh
+./lecturo-desktop/scripts/build-deb.sh
+sudo apt install ./lecturo-desktop/dist/lecturo_*_amd64.deb
+```
+
+It defaults to the release profile and writes into `lecturo-desktop/dist/`
+(ignored by git). Use `--debug`, `--skip-build`, or `--output DIR` as needed.
+The package installs a `lecturo` wrapper plus `/usr/bin/lecturo-desktop`
+alias, `/usr/lib/lecturo/lecturo-desktop`, bundled PDFium, desktop entry,
+icon, license and Debian metadata. `dpkg-deb` is required; if `dpkg-shlibdeps`
+is available the package gets dependency metadata from the built binary,
+otherwise a conservative GTK/X11 fallback list is used. This is a local
+package builder, not a signed repository.
+
 ## Data locations
 
 `LECTURO_DATA_DIR` overrides the default data directory:

@@ -117,7 +117,8 @@ This is the coverage map against [`interactions.md`](interactions.md). Legend:
 - **Multi-select delete** and share-sheet intake beyond CLI/drop are not built;
   the Linux local installer (`scripts/install-local.sh`) registers an
   application-menu entry, icon, `lecturo` wrapper and PDF/EPUB MIME handling,
-  but default-association management and distro packages are not built. The
+  and `scripts/build-deb.sh` builds a local Debian package; default-association
+  management, signed repositories and distro-native packages are not built. The
   chat dock has no local search field (the Chats screen searches history).
 - **Live Calibre/Zotero accounts** remain mock-tested; paid-skill entitlements
   are not built; Windows/macOS packaging is not part of the Linux-first target.

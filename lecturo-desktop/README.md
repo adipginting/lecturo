@@ -36,6 +36,20 @@ existing binary, `--prefix DIR` for another prefix, or `--uninstall` to remove
 the installed files. See [`docs/development.md`](docs/development.md#local-install)
 for prerequisites and options.
 
+### Debian package
+
+Build a `.deb` package with the same release binary and bundled PDFium:
+
+```sh
+./lecturo-desktop/scripts/build-deb.sh
+sudo apt install ./lecturo-desktop/dist/lecturo_*_amd64.deb
+```
+
+The package installs under `/usr` with a `lecturo` launcher, desktop entry,
+icon, PDFium library, documentation license and dependency metadata.
+`build-deb.sh --debug`, `--skip-build`, and `--output DIR` work the same way as
+the local installer options. Requires `dpkg-deb` on a Debian-based system.
+
 See [`docs/development.md`](docs/development.md) for Linux system packages and
 environment variables, [`docs/architecture.md`](docs/architecture.md) for the
 crate layout and data model, and [`docs/status.md`](docs/status.md) for the

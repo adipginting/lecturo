@@ -29,6 +29,7 @@ Options:
 The default install places a `lecturo` launcher in ~/.local/bin and a
 Lecturo desktop entry in ~/.local/share/applications. The wrapper points
 PDFium at the bundled library, so the app works outside the repository.
+For a system-wide Debian .deb package, use scripts/build-deb.sh.
 EOF
 }
 
