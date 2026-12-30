@@ -39,6 +39,16 @@ die() {
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=linker-shim.sh
+source "$SCRIPT_DIR/linker-shim.sh"
+PKGROOT=""
+cleanup_build_temps() {
+  cleanup_linker_shim
+  if [[ -n "${PKGROOT:-}" ]]; then
+    rm -rf -- "$PKGROOT" || true
+  fi
+}
+trap cleanup_build_temps EXIT
 PROFILE="release"
 SKIP_BUILD=0
 OUTPUT_DIR="$REPO_ROOT/lecturo-desktop/dist"
@@ -99,6 +109,7 @@ if (( ! SKIP_BUILD )); then
   if [[ "$PROFILE" == "release" ]]; then
     build_args+=(--release)
   fi
+  prepare_linker_shim
   printf 'Building lecturo-desktop (%s)…\n' "$PROFILE"
   (cd -- "$REPO_ROOT" && cargo "${build_args[@]}")
 fi
@@ -118,7 +129,6 @@ MAINTAINER_EMAIL="${MAINTAINER_EMAIL:-$(git -C "$REPO_ROOT" config user.email 2>
 [[ -n "$MAINTAINER_EMAIL" ]] || MAINTAINER_EMAIL="lecturo@localhost"
 
 PKGROOT="$(mktemp -d "${TMPDIR:-/tmp}/lecturo-deb.XXXXXX")"
-trap 'rm -rf -- "$PKGROOT"' EXIT
 
 install -d -m 755 -- \
   "$PKGROOT/DEBIAN" \

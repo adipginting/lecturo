@@ -41,6 +41,12 @@ CARGO_HOME="$PWD/.cargo-home" LIBRARY_PATH="$PWD/.native-libs" \
   cargo run -p lecturo-desktop
 ```
 
+Both `scripts/install-local.sh` and `scripts/build-deb.sh` also create a
+temporary linker shim automatically when the `libxkbcommon-x11` runtime library
+(`.so.0`) exists but the unversioned `libxkbcommon-x11.so` development symlink
+is missing. Installing `libxkbcommon-x11-dev` (or the equivalent development
+package) avoids the shim.
+
 ## Local install
 
 `scripts/install-local.sh` builds and installs Lecturo Desktop for the current

@@ -40,6 +40,9 @@ die() {
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=linker-shim.sh
+source "$SCRIPT_DIR/linker-shim.sh"
+trap cleanup_linker_shim EXIT
 PROFILE="release"
 SKIP_BUILD=0
 UNINSTALL=0
@@ -119,6 +122,7 @@ if (( ! SKIP_BUILD )); then
   if [[ "$PROFILE" == "release" ]]; then
     build_args+=(--release)
   fi
+  prepare_linker_shim
   printf 'Building lecturo-desktop (%s)…\n' "$PROFILE"
   (cd -- "$REPO_ROOT" && cargo "${build_args[@]}")
 fi
